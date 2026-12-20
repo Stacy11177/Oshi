@@ -465,6 +465,49 @@ main {
   font-style: italic;
 }
 
+/* --- Bouton « + À voir / + À lire » de la fiche --- */
+.bouton-liste {
+  margin: 0 0 1.2rem;
+  padding: 0.55rem 1.1rem;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--texte);
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+
+.bouton-liste:hover {
+  border-color: var(--accent);
+}
+
+/* Quand le titre est dans la liste : bordure et texte roses */
+.bouton-liste.actif {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(255, 107, 154, 0.08);
+}
+
+/* --- Page « Ma liste » --- */
+.grille-liste {
+  margin-top: 1.5rem;
+}
+
+.element-liste {
+  display: flex;
+  flex-direction: column;
+}
+
+.bouton-retirer {
+  margin-top: 0.5rem;
+  align-self: flex-start;
+  font-size: 0.78rem;
+  padding: 0.25rem 0.7rem;
+}
+
 /* --- Panneau « Noter et ajouter à mon journal » --- */
 .panneau-journal {
   background: rgba(23, 27, 46, 0.8);
@@ -945,8 +988,9 @@ a.journal-nom:hover {
     font-size: 1.25rem;
   }
   .menu a {
-    margin-left: 0.9rem;
-    font-size: 0.72rem;
+    margin-left: 0.75rem;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
   }
   .accueil {
     padding: 2.5rem 0 2.5rem;
@@ -1002,5 +1046,13 @@ a.journal-nom:hover {
   }
   .accueil h1 {
     font-size: 1.9rem;
+  }
+}
+
+/* --- Très petits écrans : on garde seulement la pastille 推し du logo,
+       pour que les trois liens du menu tiennent sur une ligne --- */
+@media (max-width: 380px) {
+  .logo-texte {
+    display: none;
   }
 }
