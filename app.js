@@ -10,7 +10,8 @@
     4. La fiche d'un animé ou d'un manga
     5. La liste des épisodes (animé)
     6. La liste des tomes et leurs couvertures (manga, via MangaDex)
-    7. La navigation entre les pages
+    7. Le journal : noter et enregistrer dans le navigateur
+    8. La navigation entre les pages
 */
 
 
@@ -341,6 +342,9 @@ function afficherFiche(media) {
   }
   colonneDroite.appendChild(genres);
 
+  // Le panneau « Noter et ajouter à mon journal » (partie 7)
+  colonneDroite.appendChild(creerPanneauJournal(media));
+
   colonneDroite.appendChild(creer("h2", "", "Résumé"));
   colonneDroite.appendChild(creer("p", "resume", nettoyerResume(media.description)));
   colonneDroite.appendChild(creer("p", "note-langue", "Résumé fourni en anglais par AniList."));
@@ -660,7 +664,238 @@ function dessinerTomes(grille, total, couvertures) {
 
 
 // ============================================================
-// 7. LA NAVIGATION ENTRE LES PAGES
+// 7. LE JOURNAL : NOTER ET ENREGISTRER DANS LE NAVIGATEUR
+// ============================================================
+// Chaque fois que tu notes un titre, on crée une « entrée » de journal, par ex. :
+//   { id: "k3x9…", mediaId: 154587, type: "ANIME", titre: "Frieren…",
+//     couverture: "https://…", note: 4.5, date: "2026-12-20", avis: "Magnifique !" }
+// Comme sur Letterboxd, tu peux avoir plusieurs entrées pour un même titre
+// (si tu le revois ou le relis).
+//
+// Toutes les entrées sont gardées dans le localStorage du navigateur :
+// une petite mémoire propre à chaque site, qui reste après fermeture.
+// Elle ne sait garder que du TEXTE : on transforme donc la liste
+// en texte avec JSON.stringify, et inversement avec JSON.parse.
+
+const CLE_JOURNAL = "oshi-journal";
+
+// Lit le journal. Renvoie toujours une liste (vide s'il n'y a rien).
+function lireJournal() {
+  try {
+    const texte = localStorage.getItem(CLE_JOURNAL);
+    return texte ? JSON.parse(texte) : [];
+  } catch (erreur) {
+    // Texte abîmé (rare) : on repart d'une liste vide plutôt que de planter
+    console.error("Journal illisible :", erreur);
+    return [];
+  }
+}
+
+function enregistrerJournal(entrees) {
+  localStorage.setItem(CLE_JOURNAL, JSON.stringify(entrees));
+}
+
+function ajouterAuJournal(entree) {
+  const entrees = lireJournal();
+  entrees.push(entree);
+  enregistrerJournal(entrees);
+}
+
+// Un identifiant unique pour chaque entrée (l'heure actuelle + des lettres au hasard)
+function nouvelIdentifiant() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+// La date du jour au format "2026-12-20" (celui qu'attend un champ <input type="date">)
+function dateDuJour() {
+  const maintenant = new Date();
+  const mois = String(maintenant.getMonth() + 1).padStart(2, "0"); // les mois commencent à 0 !
+  const jour = String(maintenant.getDate()).padStart(2, "0");
+  return maintenant.getFullYear() + "-" + mois + "-" + jour;
+}
+
+// "2026-12-20" → "20 déc. 2026"
+function dateLisible(date) {
+  const [annee, mois, jour] = date.split("-").map(Number);
+  return new Date(annee, mois - 1, jour).toLocaleDateString("fr-FR", {
+    day: "numeric", month: "short", year: "numeric",
+  });
+}
+
+// 3.5 → "★★★½" (pour afficher une note en texte)
+function etoilesEnTexte(note) {
+  if (!note) return "";
+  return "★".repeat(Math.floor(note)) + (note % 1 ? "½" : "");
+}
+
+// 3.5 → "3,5" (virgule à la française)
+function noteEnChiffres(note) {
+  return String(note).replace(".", ",");
+}
+
+// --- Les étoiles cliquables -------------------------------------------------
+// 5 étoiles, chacune coupée en deux moitiés invisibles :
+// la moitié gauche de la 4e étoile donne 3,5 ; sa moitié droite donne 4.
+// Recliquer sur la note déjà choisie l'efface (comme sur Letterboxd).
+// « quandOnChange(note) » est appelée à chaque nouveau choix.
+function creerEtoiles(quandOnChange) {
+  let noteChoisie = 0;
+  const conteneur = creer("div", "etoiles");
+
+  // Colore les étoiles jusqu'à « note » (pleine, moitié ou vide)
+  function colorier(note) {
+    conteneur.querySelectorAll(".etoile").forEach(function (etoile, position) {
+      const numero = position + 1; // 1re étoile, 2e étoile…
+      etoile.classList.toggle("pleine", note >= numero);
+      etoile.classList.toggle("demi", note === numero - 0.5);
+    });
+  }
+
+  for (let numero = 1; numero <= 5; numero++) {
+    const etoile = creer("span", "etoile");
+    for (const valeur of [numero - 0.5, numero]) {
+      const moitie = creer("button", valeur % 1 ? "moitie gauche" : "moitie droite");
+      moitie.type = "button";
+      moitie.setAttribute("aria-label", noteEnChiffres(valeur) + " sur 5");
+      // Survol : aperçu de la note
+      moitie.addEventListener("mouseenter", function () { colorier(valeur); });
+      // Clic : on choisit la note (ou on l'efface si c'était déjà celle-là)
+      moitie.addEventListener("click", function () {
+        noteChoisie = (noteChoisie === valeur) ? 0 : valeur;
+        colorier(noteChoisie);
+        quandOnChange(noteChoisie);
+      });
+      etoile.appendChild(moitie);
+    }
+    conteneur.appendChild(etoile);
+  }
+
+  // Quand la souris quitte les étoiles, on réaffiche la vraie note choisie
+  conteneur.addEventListener("mouseleave", function () { colorier(noteChoisie); });
+
+  // Permet de remettre les étoiles à zéro depuis l'extérieur
+  conteneur.remettreAZero = function () {
+    noteChoisie = 0;
+    colorier(0);
+  };
+  return conteneur;
+}
+
+// --- Le panneau de la fiche -------------------------------------------------
+function creerPanneauJournal(media) {
+  const panneau = creer("section", "panneau-journal");
+  panneau.appendChild(creer("h2", "", "Noter et ajouter à mon journal"));
+
+  const formulaireJournal = creer("form", "formulaire-journal");
+  let note = 0;
+
+  // Ligne 1 : les étoiles + la note en chiffres
+  const ligneNote = creer("div", "ligne-note");
+  const texteNote = creer("span", "texte-note", "Pas de note");
+  const etoiles = creerEtoiles(function (nouvelleNote) {
+    note = nouvelleNote;
+    texteNote.textContent = note ? noteEnChiffres(note) + " / 5" : "Pas de note";
+  });
+  ligneNote.appendChild(etoiles);
+  ligneNote.appendChild(texteNote);
+  formulaireJournal.appendChild(ligneNote);
+
+  // Ligne 2 : la date (aujourd'hui par défaut, pas de date dans le futur)
+  const etiquetteDate = creer("label", "champ-journal");
+  etiquetteDate.appendChild(creer("span", "", media.type === "ANIME" ? "Vu le" : "Lu le"));
+  const champDate = document.createElement("input");
+  champDate.type = "date";
+  champDate.required = true;
+  champDate.value = dateDuJour();
+  champDate.max = dateDuJour();
+  etiquetteDate.appendChild(champDate);
+  formulaireJournal.appendChild(etiquetteDate);
+
+  // Ligne 3 : l'avis (facultatif)
+  const etiquetteAvis = creer("label", "champ-journal");
+  etiquetteAvis.appendChild(creer("span", "", "Ton avis (facultatif)"));
+  const champAvis = document.createElement("textarea");
+  champAvis.rows = 3;
+  champAvis.maxLength = 2000;
+  champAvis.placeholder = "Qu'en as-tu pensé ?";
+  etiquetteAvis.appendChild(champAvis);
+  formulaireJournal.appendChild(etiquetteAvis);
+
+  const bouton = creer("button", "bouton-principal", "Ajouter à mon journal");
+  bouton.type = "submit";
+  formulaireJournal.appendChild(bouton);
+
+  const confirmation = creer("p", "confirmation");
+  confirmation.setAttribute("role", "status"); // lu à voix haute par les lecteurs d'écran
+  formulaireJournal.appendChild(confirmation);
+
+  panneau.appendChild(formulaireJournal);
+
+  // L'historique : tes entrées déjà enregistrées pour ce titre
+  const historique = creer("div", "historique");
+  panneau.appendChild(historique);
+  afficherHistorique(historique, media.id);
+
+  // Dès qu'on modifie le formulaire, on efface le message « Ajouté »
+  formulaireJournal.addEventListener("input", function () { confirmation.textContent = ""; });
+  etoiles.addEventListener("click", function () { confirmation.textContent = ""; });
+
+  formulaireJournal.addEventListener("submit", function (evenement) {
+    evenement.preventDefault(); // pas de rechargement de la page
+
+    ajouterAuJournal({
+      id: nouvelIdentifiant(),
+      mediaId: media.id,
+      type: media.type,
+      titre: titreDe(media),
+      couverture: media.coverImage.extraLarge,
+      note: note || null,          // null = pas de note
+      date: champDate.value,
+      avis: champAvis.value.trim(),
+      ajouteLe: new Date().toISOString(),
+    });
+
+    // On remet le formulaire à zéro et on met à jour l'historique
+    note = 0;
+    etoiles.remettreAZero();
+    texteNote.textContent = "Pas de note";
+    champAvis.value = "";
+    champDate.value = dateDuJour();
+    confirmation.textContent = "✓ Ajouté à ton journal";
+    afficherHistorique(historique, media.id);
+  });
+
+  return panneau;
+}
+
+// Affiche les entrées du journal qui concernent ce titre (la plus récente en haut)
+function afficherHistorique(zone, mediaId) {
+  zone.innerHTML = "";
+  const entrees = lireJournal()
+    .filter(entree => entree.mediaId === mediaId)
+    .sort((a, b) => b.date.localeCompare(a.date)); // tri par date, de la plus récente à la plus ancienne
+
+  if (entrees.length === 0) return;
+
+  zone.appendChild(creer("h3", "", entrees.length === 1 ? "Dans ton journal" : "Dans ton journal (" + entrees.length + " fois)"));
+  const liste = creer("ul", "liste-historique");
+  for (const entree of entrees) {
+    const ligne = creer("li");
+    ligne.appendChild(creer("span", "historique-date", dateLisible(entree.date)));
+    if (entree.note) {
+      ligne.appendChild(creer("span", "historique-etoiles", etoilesEnTexte(entree.note)));
+    } else {
+      ligne.appendChild(creer("span", "historique-sans-note", "Sans note"));
+    }
+    if (entree.avis) ligne.appendChild(creer("p", "historique-avis", entree.avis));
+    liste.appendChild(ligne);
+  }
+  zone.appendChild(liste);
+}
+
+
+// ============================================================
+// 8. LA NAVIGATION ENTRE LES PAGES
 // ============================================================
 // L'adresse après le « # » dit quelle page afficher :
 //   #/             → la recherche
