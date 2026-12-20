@@ -202,6 +202,134 @@ main {
   font-size: 0.8rem;
 }
 
+/* Les cartes sont des liens : petit effet au survol */
+.carte {
+  display: block;
+}
+
+.carte:hover img {
+  border-color: var(--accent);
+}
+
+.carte:hover .carte-titre {
+  color: var(--accent);
+}
+
+/* --- Fiche d'un animé ou d'un manga --- */
+
+/* La bannière s'étend sur toute la largeur et s'efface vers le bas */
+.banniere {
+  height: 260px;
+  margin: -2rem -2rem 0;           /* annule la marge de <main> pour toucher les bords */
+  background-size: cover;
+  background-position: center;
+  /* le « masque » fait disparaître l'image en douceur vers le bas */
+  -webkit-mask-image: linear-gradient(to bottom, black 40%, transparent);
+  mask-image: linear-gradient(to bottom, black 40%, transparent);
+}
+
+.fiche {
+  display: grid;
+  grid-template-columns: 230px 1fr; /* colonne couverture + colonne texte */
+  gap: 2.5rem;
+  margin-top: -120px;               /* la couverture remonte sur la bannière */
+  position: relative;               /* pour passer au-dessus de la bannière */
+}
+
+.fiche-couverture {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid #2a323b;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* Le tableau d'infos : nom à gauche, valeur à droite */
+.fiche-infos {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 1rem;
+  font-size: 0.9rem;
+  margin: 1.2rem 0;
+}
+
+.fiche-infos dt {
+  color: var(--texte-doux);
+}
+
+.fiche-infos dd {
+  margin: 0;
+}
+
+.lien-discret {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.lien-discret:hover {
+  color: var(--accent);
+}
+
+.fiche-droite {
+  padding-top: 130px; /* le texte commence sous la bannière */
+}
+
+.fiche-type {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+}
+
+.fiche-titre {
+  margin: 0.2rem 0 0;
+  font-size: 2.2rem;
+  line-height: 1.2;
+}
+
+.fiche-titre-original {
+  margin: 0.3rem 0 0;
+  color: var(--texte-doux);
+}
+
+/* Les genres : des étiquettes arrondies côte à côte */
+.genres {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.genres li {
+  background: var(--fond-carte);
+  border: 1px solid #2a323b;
+  border-radius: 999px;
+  padding: 0.2rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+.fiche-droite h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--texte-doux);
+  border-bottom: 1px solid #2a323b;
+  padding-bottom: 0.4rem;
+}
+
+.resume {
+  white-space: pre-line; /* respecte les retours à la ligne du résumé */
+}
+
+.note-langue {
+  color: var(--texte-doux);
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
 /* --- Pied de page --- */
 .site-footer {
   text-align: center;
@@ -224,6 +352,34 @@ main {
   }
   main {
     padding: 1rem;
+  }
+  /* Sur téléphone, la fiche passe sur une seule colonne */
+  .banniere {
+    height: 160px;
+    margin: -1rem -1rem 0;
+  }
+  .fiche {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: -80px;
+  }
+  .fiche-gauche {
+    display: grid;
+    grid-template-columns: 120px 1fr; /* petite couverture + infos à côté */
+    gap: 0 1rem;
+    align-items: start;
+  }
+  .fiche-gauche .lien-discret {
+    grid-column: 2;
+  }
+  .fiche-infos {
+    margin-top: 80px;
+  }
+  .fiche-droite {
+    padding-top: 0;
+  }
+  .fiche-titre {
+    font-size: 1.6rem;
   }
   .accueil h1 {
     font-size: 1.5rem;

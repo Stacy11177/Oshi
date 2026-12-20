@@ -27,43 +27,57 @@
     </nav>
   </header>
 
-  <!-- Contenu principal : c'est ici que app.js affichera les différentes pages -->
+  <!--
+    Contenu principal. Il contient trois « pages » ; une seule est visible à la fois.
+    L'attribut « hidden » cache une page : app.js l'enlève ou le remet
+    selon l'adresse (ex. #/manga/30013 affiche la fiche de ce manga).
+  -->
   <main id="app">
 
-    <!-- Accueil + barre de recherche -->
-    <section class="accueil">
-      <h1>Garde une trace de tout ce que tu regardes et lis.</h1>
-      <p>Recherche un animé ou un manga, note-le, et ajoute-le à ton journal.</p>
+    <!-- Page 1 : accueil + recherche -->
+    <div id="page-recherche">
+      <section class="accueil">
+        <h1>Garde une trace de tout ce que tu regardes et lis.</h1>
+        <p>Recherche un animé ou un manga, note-le, et ajoute-le à ton journal.</p>
 
-      <!--
-        Un <form> (formulaire) regroupe la zone de texte et le bouton.
-        Appuyer sur Entrée ou cliquer sur « Rechercher » « envoie » le formulaire :
-        app.js intercepte cet envoi pour lancer la recherche.
-      -->
-      <form id="formulaire-recherche" class="recherche">
-        <!-- Le choix Animé / Manga : deux boutons radio portant le même « name »,
-             donc un seul peut être coché à la fois -->
-        <div class="choix-type">
-          <label>
-            <input type="radio" name="type" value="ANIME" checked>
-            <span>Animé</span>
-          </label>
-          <label>
-            <input type="radio" name="type" value="MANGA">
-            <span>Manga</span>
-          </label>
-        </div>
+        <!--
+          Un <form> (formulaire) regroupe la zone de texte et le bouton.
+          Appuyer sur Entrée ou cliquer sur « Rechercher » « envoie » le formulaire :
+          app.js intercepte cet envoi pour lancer la recherche.
+        -->
+        <form id="formulaire-recherche" class="recherche">
+          <!-- Le choix Animé / Manga : deux boutons radio portant le même « name »,
+               donc un seul peut être coché à la fois -->
+          <div class="choix-type">
+            <label>
+              <input type="radio" name="type" value="ANIME" checked>
+              <span>Animé</span>
+            </label>
+            <label>
+              <input type="radio" name="type" value="MANGA">
+              <span>Manga</span>
+            </label>
+          </div>
 
-        <div class="barre">
-          <input type="search" id="champ-recherche" placeholder="Ex. : Frieren, One Piece…"
-                 aria-label="Titre à rechercher" autocomplete="off">
-          <button type="submit">Rechercher</button>
-        </div>
-      </form>
-    </section>
+          <div class="barre">
+            <input type="search" id="champ-recherche" placeholder="Ex. : Frieren, One Piece…"
+                   aria-label="Titre à rechercher" autocomplete="off">
+            <button type="submit">Rechercher</button>
+          </div>
+        </form>
+      </section>
 
-    <!-- Zone où app.js affichera les résultats -->
-    <section id="resultats"></section>
+      <!-- Zone où app.js affichera les résultats -->
+      <section id="resultats"></section>
+    </div>
+
+    <!-- Page 2 : la fiche d'un animé ou d'un manga (remplie par app.js) -->
+    <div id="page-fiche" hidden></div>
+
+    <!-- Page 3 : le journal (arrivera à l'étape 7) -->
+    <div id="page-journal" hidden>
+      <p class="message">Ton journal arrive bientôt (étape 7).</p>
+    </div>
 
   </main>
 
