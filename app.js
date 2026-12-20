@@ -11,7 +11,8 @@
     5. La liste des épisodes (animé)
     6. La liste des tomes et leurs couvertures (manga, via MangaDex)
     7. Le journal : noter et enregistrer dans le navigateur
-    8. La navigation entre les pages
+    8. La page « Mon journal » : liste, modification, suppression, export, import
+    9. La navigation entre les pages
 */
 
 
@@ -738,8 +739,9 @@ function noteEnChiffres(note) {
 // la moitié gauche de la 4e étoile donne 3,5 ; sa moitié droite donne 4.
 // Recliquer sur la note déjà choisie l'efface (comme sur Letterboxd).
 // « quandOnChange(note) » est appelée à chaque nouveau choix.
-function creerEtoiles(quandOnChange) {
-  let noteChoisie = 0;
+// « noteDeDepart » (facultatif) : la note à afficher au départ.
+function creerEtoiles(quandOnChange, noteDeDepart) {
+  let noteChoisie = noteDeDepart || 0; // la note déjà choisie (quand on modifie une entrée)
   const conteneur = creer("div", "etoiles");
 
   // Colore les étoiles jusqu'à « note » (pleine, moitié ou vide)
@@ -772,6 +774,8 @@ function creerEtoiles(quandOnChange) {
 
   // Quand la souris quitte les étoiles, on réaffiche la vraie note choisie
   conteneur.addEventListener("mouseleave", function () { colorier(noteChoisie); });
+
+  colorier(noteChoisie); // affiche la note de départ
 
   // Permet de remettre les étoiles à zéro depuis l'extérieur
   conteneur.remettreAZero = function () {
@@ -891,11 +895,343 @@ function afficherHistorique(zone, mediaId) {
     liste.appendChild(ligne);
   }
   zone.appendChild(liste);
+
+  const lien = creer("a", "lien-discret", "Modifier dans mon journal →");
+  lien.href = "#/journal";
+  zone.appendChild(lien);
 }
 
 
 // ============================================================
-// 8. LA NAVIGATION ENTRE LES PAGES
+// 8. LA PAGE « MON JOURNAL »
+// ============================================================
+// Toutes tes entrées, de la plus récente à la plus ancienne, rangées par mois
+// (comme le « diary » de Letterboxd). Chaque ligne peut être modifiée ou supprimée.
+// En haut : un filtre Tout / Animés / Mangas, et les boutons Exporter / Importer.
+
+let filtreJournal = "TOUT"; // "TOUT", "ANIME" ou "MANGA"
+
+// Trie : date la plus récente d'abord ; à date égale, la dernière ajoutée d'abord
+function trierEntrees(entrees) {
+  return entrees.sort(function (a, b) {
+    return b.date.localeCompare(a.date) || (b.ajouteLe || "").localeCompare(a.ajouteLe || "");
+  });
+}
+
+function afficherPageJournal() {
+  const page = document.getElementById("page-journal");
+  page.innerHTML = "";
+
+  const toutes = lireJournal();
+
+  // --- En-tête : titre + petits chiffres
+  const entete = creer("div", "journal-entete");
+  const blocTitre = creer("div");
+  blocTitre.appendChild(creer("h1", "journal-titre", "Mon journal"));
+  const nbAnimes = toutes.filter(e => e.type === "ANIME").length;
+  blocTitre.appendChild(creer("p", "journal-stats",
+    toutes.length + (toutes.length > 1 ? " entrées" : " entrée") +
+    " · " + nbAnimes + " animé" + (nbAnimes > 1 ? "s" : "") +
+    " · " + (toutes.length - nbAnimes) + " manga" + (toutes.length - nbAnimes > 1 ? "s" : "")));
+  entete.appendChild(blocTitre);
+  entete.appendChild(creerBoutonsSauvegarde());
+  page.appendChild(entete);
+
+  // Message affiché après un import ou une suppression
+  const message = creer("p", "confirmation journal-message");
+  message.setAttribute("role", "status");
+  page.appendChild(message);
+
+  if (toutes.length === 0) {
+    const vide = creer("div", "journal-vide");
+    vide.appendChild(creer("p", "", "Ton journal est vide pour l'instant."));
+    const lien = creer("a", "bouton-principal", "Rechercher un titre");
+    lien.href = "#/";
+    vide.appendChild(lien);
+    page.appendChild(vide);
+    return;
+  }
+
+  // --- Le filtre Tout / Animés / Mangas (mêmes « pilules » que la recherche)
+  const filtre = creer("div", "choix-type choix-filtre");
+  for (const [valeur, texte] of [["TOUT", "Tout"], ["ANIME", "Animés"], ["MANGA", "Mangas"]]) {
+    const etiquette = document.createElement("label");
+    const bouton = document.createElement("input");
+    bouton.type = "radio";
+    bouton.name = "filtre-journal";
+    bouton.value = valeur;
+    bouton.checked = (valeur === filtreJournal);
+    bouton.addEventListener("change", function () {
+      filtreJournal = valeur;
+      afficherPageJournal();
+    });
+    etiquette.appendChild(bouton);
+    etiquette.appendChild(creer("span", "", texte));
+    filtre.appendChild(etiquette);
+  }
+  page.appendChild(filtre);
+
+  const entrees = trierEntrees(toutes.filter(e => filtreJournal === "TOUT" || e.type === filtreJournal));
+  if (entrees.length === 0) {
+    page.appendChild(creer("p", "message", "Aucune entrée dans cette catégorie."));
+    return;
+  }
+
+  // --- La liste, avec un intertitre à chaque nouveau mois
+  let moisPrecedent = "";
+  let liste = null;
+  for (const entree of entrees) {
+    const mois = entree.date.slice(0, 7); // "2026-12"
+    if (mois !== moisPrecedent) {
+      moisPrecedent = mois;
+      const [annee, numeroMois] = mois.split("-").map(Number);
+      const nomMois = new Date(annee, numeroMois - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      // « décembre 2026 » → « Décembre 2026 »
+      page.appendChild(creer("h2", "journal-mois", nomMois.charAt(0).toUpperCase() + nomMois.slice(1)));
+      liste = creer("ul", "journal-liste");
+      page.appendChild(liste);
+    }
+    liste.appendChild(creerLigneJournal(entree, message));
+  }
+}
+
+// Une ligne du journal : jour, couverture, titre, étoiles, avis, boutons
+function creerLigneJournal(entree, message) {
+  const ligne = creer("li", "journal-ligne");
+  const adresseFiche = "#/" + entree.type.toLowerCase() + "/" + entree.mediaId;
+
+  // Le jour du mois, en gros (ex. « 20 »)
+  ligne.appendChild(creer("span", "journal-jour", String(Number(entree.date.slice(8, 10)))));
+
+  // La couverture, qui mène à la fiche
+  const lienCouverture = creer("a", "journal-couverture");
+  lienCouverture.href = adresseFiche;
+  if (entree.couverture) {
+    const image = document.createElement("img");
+    image.src = entree.couverture;
+    image.alt = "";        // décorative : le titre juste à côté dit déjà de quoi il s'agit
+    image.loading = "lazy";
+    lienCouverture.appendChild(image);
+  }
+  ligne.appendChild(lienCouverture);
+
+  // Le contenu : titre, type, étoiles, avis
+  const contenu = creer("div", "journal-contenu");
+  const lienTitre = creer("a", "journal-nom", entree.titre);
+  lienTitre.href = adresseFiche;
+  contenu.appendChild(lienTitre);
+  contenu.appendChild(creer("span", "journal-type", entree.type === "ANIME" ? "Animé" : "Manga"));
+
+  const ligneNote = creer("p", "journal-note");
+  if (entree.note) {
+    ligneNote.appendChild(creer("span", "historique-etoiles", etoilesEnTexte(entree.note)));
+  } else {
+    ligneNote.appendChild(creer("span", "historique-sans-note", "Sans note"));
+  }
+  contenu.appendChild(ligneNote);
+  if (entree.avis) contenu.appendChild(creer("p", "historique-avis", entree.avis));
+  ligne.appendChild(contenu);
+
+  // Les boutons Modifier / Supprimer
+  const actions = creer("div", "journal-actions");
+  const boutonModifier = creer("button", "bouton-texte", "Modifier");
+  boutonModifier.type = "button";
+  boutonModifier.addEventListener("click", function () {
+    ligne.replaceWith(creerFormulaireModification(entree)); // la ligne devient un formulaire
+  });
+  const boutonSupprimer = creer("button", "bouton-texte danger", "Supprimer");
+  boutonSupprimer.type = "button";
+  boutonSupprimer.addEventListener("click", function () {
+    // confirm() affiche une boîte « OK / Annuler » du navigateur
+    if (!confirm("Supprimer cette entrée du " + dateLisible(entree.date) + " pour « " + entree.titre + " » ?")) return;
+    enregistrerJournal(lireJournal().filter(e => e.id !== entree.id)); // on garde toutes les AUTRES entrées
+    afficherPageJournal();
+    document.querySelector(".journal-message").textContent = "Entrée supprimée.";
+  });
+  actions.appendChild(boutonModifier);
+  actions.appendChild(boutonSupprimer);
+  ligne.appendChild(actions);
+
+  return ligne;
+}
+
+// Le formulaire qui remplace une ligne quand on clique sur « Modifier »
+function creerFormulaireModification(entree) {
+  // Une liste <ul> ne peut contenir que des <li> : on met le formulaire dans un <li>
+  const ligne = creer("li", "journal-modif");
+  const formulaireModif = creer("form");
+  ligne.appendChild(formulaireModif);
+  formulaireModif.appendChild(creer("p", "journal-nom", entree.titre));
+
+  let note = entree.note || 0;
+  const ligneNote = creer("div", "ligne-note");
+  const texteNote = creer("span", "texte-note", note ? noteEnChiffres(note) + " / 5" : "Pas de note");
+  ligneNote.appendChild(creerEtoiles(function (nouvelleNote) {
+    note = nouvelleNote;
+    texteNote.textContent = note ? noteEnChiffres(note) + " / 5" : "Pas de note";
+  }, note));
+  ligneNote.appendChild(texteNote);
+  formulaireModif.appendChild(ligneNote);
+
+  const etiquetteDate = creer("label", "champ-journal");
+  etiquetteDate.appendChild(creer("span", "", "Date"));
+  const champDate = document.createElement("input");
+  champDate.type = "date";
+  champDate.required = true;
+  champDate.max = dateDuJour();
+  champDate.value = entree.date;
+  etiquetteDate.appendChild(champDate);
+  formulaireModif.appendChild(etiquetteDate);
+
+  const etiquetteAvis = creer("label", "champ-journal");
+  etiquetteAvis.appendChild(creer("span", "", "Ton avis"));
+  const champAvis = document.createElement("textarea");
+  champAvis.rows = 3;
+  champAvis.maxLength = 2000;
+  champAvis.value = entree.avis || "";
+  etiquetteAvis.appendChild(champAvis);
+  formulaireModif.appendChild(etiquetteAvis);
+
+  const boutons = creer("div", "journal-actions");
+  const enregistrer = creer("button", "bouton-principal", "Enregistrer");
+  enregistrer.type = "submit";
+  const annuler = creer("button", "bouton-texte", "Annuler");
+  annuler.type = "button";
+  annuler.addEventListener("click", afficherPageJournal); // on redessine sans rien changer
+  boutons.appendChild(enregistrer);
+  boutons.appendChild(annuler);
+  formulaireModif.appendChild(boutons);
+
+  formulaireModif.addEventListener("submit", function (evenement) {
+    evenement.preventDefault();
+    // On retrouve l'entrée dans le journal et on remplace ses valeurs
+    const entrees = lireJournal();
+    const aModifier = entrees.find(e => e.id === entree.id);
+    if (aModifier) {
+      aModifier.note = note || null;
+      aModifier.date = champDate.value;
+      aModifier.avis = champAvis.value.trim();
+      enregistrerJournal(entrees);
+    }
+    afficherPageJournal();
+    document.querySelector(".journal-message").textContent = "✓ Entrée modifiée.";
+  });
+
+  setTimeout(() => champAvis.focus(), 0); // place le curseur dans l'avis
+  return ligne;
+}
+
+// --- Exporter / importer ----------------------------------------------------
+// Exporter : on télécharge le journal dans un fichier .json (du texte).
+// Garde ce fichier précieusement : c'est ta sauvegarde !
+// Importer : on relit un tel fichier, par exemple sur un autre appareil.
+
+function creerBoutonsSauvegarde() {
+  const zone = creer("div", "journal-sauvegarde");
+
+  const exporter = creer("button", "bouton-texte", "Exporter");
+  exporter.type = "button";
+  exporter.title = "Télécharger une sauvegarde de ton journal";
+  exporter.addEventListener("click", exporterJournal);
+
+  // Un vrai champ « fichier » est moche : on le cache, et notre bouton clique dessus
+  const champFichier = document.createElement("input");
+  champFichier.type = "file";
+  champFichier.accept = ".json,application/json";
+  champFichier.hidden = true;
+  champFichier.addEventListener("change", function () {
+    if (champFichier.files.length > 0) importerJournal(champFichier.files[0]);
+  });
+
+  const importer = creer("button", "bouton-texte", "Importer");
+  importer.type = "button";
+  importer.title = "Ajouter les entrées d'une sauvegarde";
+  importer.addEventListener("click", function () { champFichier.click(); });
+
+  zone.appendChild(exporter);
+  zone.appendChild(importer);
+  zone.appendChild(champFichier);
+  return zone;
+}
+
+function exporterJournal() {
+  // JSON.stringify(…, null, 2) : texte bien indenté, lisible par un humain
+  const texte = JSON.stringify({ application: "Oshi", version: 1, entrees: lireJournal() }, null, 2);
+  // Un « Blob » est un fichier fabriqué en mémoire ; on crée un lien vers lui et on « clique » dessus
+  const fichier = new Blob([texte], { type: "application/json" });
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(fichier);
+  lien.download = "oshi-journal-" + dateDuJour() + ".json"; // nom du fichier téléchargé
+  lien.click();
+  URL.revokeObjectURL(lien.href); // on libère la mémoire
+}
+
+// Vérifie une entrée venue d'un fichier, et n'en garde que les champs connus.
+// Renvoie null si elle n'est pas valable. (Un fichier peut avoir été modifié à la main !)
+function entreeValide(brute) {
+  if (!brute || typeof brute !== "object") return null;
+  const note = Number(brute.note);
+  const entree = {
+    id: typeof brute.id === "string" && brute.id ? brute.id : nouvelIdentifiant(),
+    mediaId: Number(brute.mediaId),
+    type: brute.type,
+    titre: String(brute.titre || "").slice(0, 300),
+    // On n'accepte que des adresses d'images en https
+    couverture: typeof brute.couverture === "string" && brute.couverture.startsWith("https://") ? brute.couverture : "",
+    // Une note valable : de 0,5 à 5, par demi-points. Sinon : pas de note.
+    note: note >= 0.5 && note <= 5 && note * 2 === Math.round(note * 2) ? note : null,
+    date: String(brute.date || ""),
+    avis: String(brute.avis || "").slice(0, 2000),
+    ajouteLe: typeof brute.ajouteLe === "string" ? brute.ajouteLe : new Date().toISOString(),
+  };
+  const valable = Number.isInteger(entree.mediaId) && entree.mediaId > 0 &&
+    (entree.type === "ANIME" || entree.type === "MANGA") &&
+    entree.titre !== "" && /^\d{4}-\d{2}-\d{2}$/.test(entree.date);
+  return valable ? entree : null;
+}
+
+async function importerJournal(fichier) {
+  const message = () => document.querySelector(".journal-message");
+  let donnees;
+  try {
+    donnees = JSON.parse(await fichier.text()); // .text() lit le contenu du fichier
+  } catch (erreur) {
+    message().textContent = "Ce fichier n'est pas une sauvegarde Oshi valable.";
+    return;
+  }
+
+  // On accepte le format d'export ({ entrees: [...] }) ou directement une liste
+  const brutes = Array.isArray(donnees) ? donnees : donnees && donnees.entrees;
+  if (!Array.isArray(brutes)) {
+    message().textContent = "Ce fichier n'est pas une sauvegarde Oshi valable.";
+    return;
+  }
+
+  // On AJOUTE les entrées au journal actuel, sans créer de doublons
+  // (une entrée déjà présente, reconnue à son identifiant, est ignorée).
+  const journal = lireJournal();
+  const dejaLa = new Set(journal.map(e => e.id)); // un Set = une liste sans doublons, rapide à consulter
+  let ajoutees = 0, ignorees = 0, invalides = 0;
+  for (const brute of brutes) {
+    const entree = entreeValide(brute);
+    if (!entree) { invalides++; continue; }
+    if (dejaLa.has(entree.id)) { ignorees++; continue; }
+    journal.push(entree);
+    dejaLa.add(entree.id);
+    ajoutees++;
+  }
+  enregistrerJournal(journal);
+  afficherPageJournal();
+
+  let texte = "✓ " + ajoutees + " entrée" + (ajoutees > 1 ? "s importées" : " importée");
+  if (ignorees) texte += ", " + ignorees + " déjà présente" + (ignorees > 1 ? "s" : "");
+  if (invalides) texte += ", " + invalides + " illisible" + (invalides > 1 ? "s" : "");
+  message().textContent = texte + ".";
+}
+
+
+// ============================================================
+// 9. LA NAVIGATION ENTRE LES PAGES
 // ============================================================
 // L'adresse après le « # » dit quelle page afficher :
 //   #/             → la recherche
@@ -930,6 +1266,7 @@ function naviguer() {
     ouvrirFiche(Number(fiche[2]));
   } else if (adresse === "#/journal") {
     montrerPage("journal");
+    afficherPageJournal(); // on redessine : le journal a pu changer depuis la dernière visite
     document.title = "Mon journal — Oshi";
   } else {
     // Toute autre adresse : la recherche. Les résultats précédents sont

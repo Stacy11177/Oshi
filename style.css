@@ -500,6 +500,162 @@ main {
   white-space: pre-line;
 }
 
+/* --- Page « Mon journal » --- */
+.journal-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;           /* sur petit écran, les boutons passent dessous */
+  gap: 1rem;
+  border-bottom: 1px solid #2a323b;
+  padding-bottom: 1rem;
+}
+
+.journal-titre {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.journal-stats {
+  margin: 0.2rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.journal-sauvegarde {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Bouton discret, avec un simple contour */
+.bouton-texte {
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--texte);
+  background: transparent;
+  border: 1px solid #2a323b;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.bouton-texte:hover {
+  border-color: var(--texte-doux);
+}
+
+.bouton-texte.danger:hover {
+  border-color: #e06c6c;
+  color: #e06c6c;
+}
+
+.journal-message:empty {
+  display: none;
+}
+
+.choix-filtre {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.journal-vide {
+  text-align: center;
+  padding: 3rem 0;
+  color: var(--texte-doux);
+}
+
+.journal-vide .bouton-principal {
+  display: inline-block;
+}
+
+/* L'intertitre du mois */
+.journal-mois {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--texte-doux);
+  margin: 2rem 0 0;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid #2a323b;
+}
+
+.journal-liste {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Une ligne : jour | couverture | contenu | boutons */
+.journal-ligne {
+  display: grid;
+  grid-template-columns: 2.5rem 60px 1fr auto;
+  gap: 1rem;
+  align-items: start;
+  padding: 1rem 0;
+  border-bottom: 1px solid #222a32;
+}
+
+.journal-jour {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--texte-doux);
+  text-align: right;
+  line-height: 1.2;
+}
+
+.journal-couverture img,
+.journal-couverture:empty {
+  display: block;
+  width: 60px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid #2a323b;
+  background: var(--fond-carte);
+}
+
+.journal-nom {
+  font-weight: 700;
+  margin: 0 0.6rem 0 0;
+}
+
+a.journal-nom:hover {
+  color: var(--accent);
+}
+
+.journal-type {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texte-doux);
+  border: 1px solid #2a323b;
+  border-radius: 3px;
+  padding: 0.05rem 0.35rem;
+  vertical-align: 2px;
+}
+
+.journal-note {
+  margin: 0.3rem 0 0;
+}
+
+.journal-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Le formulaire de modification prend toute la largeur */
+.journal-modif {
+  padding: 1rem;
+  margin: 0.5rem 0;
+  background: var(--fond-carte);
+  border: 1px solid #2a323b;
+  border-radius: 8px;
+}
+
+.journal-modif .journal-nom {
+  margin-bottom: 0.8rem;
+}
+
 /* --- Liste des épisodes et des tomes --- */
 .zone-liste {
   margin-top: 2.5rem;
@@ -651,6 +807,18 @@ main {
   }
   .fiche-titre {
     font-size: 1.6rem;
+  }
+  /* Journal sur téléphone : les boutons passent sous le texte */
+  .journal-ligne {
+    grid-template-columns: 2rem 50px 1fr;
+    gap: 0.7rem;
+  }
+  .journal-couverture img,
+  .journal-couverture:empty {
+    width: 50px;
+  }
+  .journal-ligne .journal-actions {
+    grid-column: 3;
   }
   .accueil h1 {
     font-size: 1.5rem;
