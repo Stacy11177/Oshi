@@ -1905,12 +1905,24 @@ a.journal-nom:hover {
   overflow: hidden;
 }
 
+/* L'image de secours : la bannière de l'animé, floutée et assombrie
+   (elle reste cachée sous la vraie vignette quand l'épisode en a une) */
+.episode-vignette::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  background: var(--fond-episode, none) center / cover;
+  filter: blur(3px) brightness(0.34) saturate(1.1);
+}
+
 /* Le grand numéro, visible quand il n'y a pas d'image */
 .episode-grand-numero {
+  position: relative;
   font-family: var(--police-titres);
-  font-size: 2.2rem;
+  font-size: 2.4rem;
   font-weight: 800;
-  color: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
 }
 
 .episode-vignette img {
@@ -2048,55 +2060,69 @@ a.episode-action {
   margin-left: auto;
 }
 
-/* Sans aucune image : cartes compactes (numéro + titre sur une ligne) */
-.grille-episodes.sans-images {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+/* --- Où regarder (fiche d'un animé) --- */
+.ou-regarder {
+  margin: 1.6rem 0 0.6rem;
+}
+
+.ou-regarder h2 {
+  margin-bottom: 0.7rem;
+}
+
+.plateformes {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
 }
 
-.sans-images .episode-bouton {
-  flex-direction: row;
+.plateforme {
+  display: inline-flex;
   align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.8rem 0.35rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--bordure);
+  background: var(--fond-carte);
+  color: var(--texte);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.2s, transform 0.15s;
 }
 
-.sans-images .episode-vignette {
-  aspect-ratio: auto;
-  width: 3.4rem;
-  align-self: stretch;
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.03);
+.plateforme:hover {
+  border-color: var(--couleur-plateforme, var(--accent));
+  transform: translateY(-1px);
 }
 
-.sans-images .episode-grand-numero {
-  font-size: 1.1rem;
+.plateforme-icone {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: var(--couleur-plateforme, var(--accent));
+  color: #fff;
+  font-size: 0.8rem;
+  overflow: hidden;
+}
+
+.plateforme-icone img {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+}
+
+.plateforme-pays {
+  padding: 0.05rem 0.35rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
   color: var(--texte-doux);
-}
-
-.sans-images .episode-coche {
-  display: none;
-}
-
-.sans-images .episode.vu .episode-vignette {
-  background: var(--accent);
-}
-
-.sans-images .episode.vu .episode-grand-numero {
-  color: var(--sur-accent);
-}
-
-.sans-images .episode-texte {
-  padding: 0.55rem 0.7rem;
-  padding-right: 4.6rem; /* place pour « Vu jusqu'ici » au survol */
-}
-
-.sans-images .episode-actions {
-  top: 50%;
-  left: auto;
-  translate: 0 -50%;
-}
-
-.sans-images .episode-action[href] {
-  display: none;
+  font-size: 0.68rem;
+  font-weight: 700;
 }
 
 /* Tomes : une grille de petites couvertures */
@@ -2173,7 +2199,7 @@ a.episode-action {
 /* --- Ton espace (accueil) --- */
 #mon-espace:not(:empty) {
   margin-top: 1rem;
-  padding: 1.4rem 1.5rem 0.4rem;
+  padding: 1rem 1.2rem 0.1rem;
   border-radius: 20px;
   background:
     radial-gradient(500px 200px at 0% 0%, rgba(255, 107, 154, 0.10), transparent 70%),
@@ -2190,7 +2216,7 @@ a.episode-action {
 
 .espace-titre {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 1.25rem;
 }
 
 .espace-chiffres {
@@ -2201,7 +2227,45 @@ a.episode-action {
 }
 
 #mon-espace .bloc-rangee {
-  margin-top: 1.4rem;
+  margin-top: 0.8rem;
+}
+
+/* Sur un grand écran, « Dans ta liste » et « Récemment » côte à côte */
+@media (min-width: 900px) {
+  .espace-rangees {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 2rem;
+  }
+}
+
+/* Dans « Ton espace », des cartes plus petites et des titres plus discrets */
+#mon-espace .rangee {
+  grid-auto-columns: 104px;
+  gap: 0.75rem;
+  padding-bottom: 0.7rem;
+}
+
+#mon-espace .titre-rangee {
+  font-size: 1rem;
+}
+
+#mon-espace .entete-rangee {
+  margin-bottom: 0.3rem;
+}
+
+#mon-espace .sous-titre-rangee,
+#mon-espace .carte-infos {
+  display: none;
+}
+
+#mon-espace .carte-titre {
+  font-size: 0.8rem;
+}
+
+#mon-espace .fleche {
+  width: 1.8rem;
+  height: 1.8rem;
 }
 
 /* --- Notifications (« toasts ») en bas de l'écran --- */
@@ -2582,7 +2646,10 @@ a.episode-action {
 @media (max-width: 480px) {
   /* Ton espace : les chiffres passent sous le titre */
   #mon-espace:not(:empty) {
-    padding: 1.1rem 1rem 0.2rem;
+    padding: 0.9rem 0.9rem 0.1rem;
+  }
+  #mon-espace .rangee {
+    grid-auto-columns: 88px;
   }
   .espace-chiffres {
     order: 3;

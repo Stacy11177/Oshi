@@ -738,9 +738,13 @@ function afficherMonEspace() {
   entete.appendChild(lienStats);
   zone.appendChild(entete);
 
+  // Les deux rangées côte à côte sur un grand écran (l'une sous l'autre sur téléphone)
+  const rangees = creer("div", "espace-rangees");
+  zone.appendChild(rangees);
+
   if (liste.length) {
     const elements = [...liste].sort((a, b) => b.ajouteLe.localeCompare(a.ajouteLe)).slice(0, 15);
-    zone.appendChild(creerRangee("Dans ta liste", elements.map(commeUnMedia), "Ce que tu as prévu de regarder ou de lire"));
+    rangees.appendChild(creerRangee("Dans ta liste", elements.map(commeUnMedia), "Ce que tu as prévu de regarder ou de lire"));
   }
 
   if (journal.length) {
@@ -754,7 +758,7 @@ function afficherMonEspace() {
       if (recents.length === 15) break;
     }
     const cartes = recents.map(e => creerCarte(commeUnMedia(e), dateLisible(e.date)));
-    zone.appendChild(creerRangee("Récemment dans ton journal", cartes));
+    rangees.appendChild(creerRangee("Récemment dans ton journal", cartes));
   }
 }
 
@@ -881,6 +885,7 @@ const REQUETE_FICHE = `
       duration
       nextAiringEpisode { episode airingAt }
       streamingEpisodes { title thumbnail url }
+      externalLinks { site url type language icon color }
       chapters
       volumes
       averageScore
@@ -1081,6 +1086,18 @@ function afficherFiche(media) {
   panneau.boutonListe = boutonListe; // noter un titre le retire de la liste : le panneau mettra le bouton à jour
   actions.appendChild(boutonListe);
 
+  // Le bouton « Regarder » : la plateforme la plus utile, sinon JustWatch
+  if (media.type === "ANIME") {
+    const premiere = plateformesDe(media)[0];
+    const regarder = creer("a", "bouton-liste bouton-icone bouton-regarder");
+    regarder.href = premiere ? premiere.url : lienJustWatch(media);
+    regarder.target = "_blank";
+    regarder.rel = "noopener";
+    regarder.appendChild(creerIcone("lecture"));
+    regarder.append(premiere ? "Regarder sur " + premiere.site : "Où regarder ?");
+    actions.appendChild(regarder);
+  }
+
   const bandeAnnonce = adresseBandeAnnonce(media);
   if (bandeAnnonce) {
     const lien = creer("a", "bouton-liste bouton-icone");
@@ -1095,6 +1112,9 @@ function afficherFiche(media) {
 
   // Le panneau « Noter et ajouter à mon journal » (partie 7)
   colonneDroite.appendChild(panneau);
+
+  // Animés : les plateformes où le regarder
+  if (media.type === "ANIME") colonneDroite.appendChild(creerOuRegarder(media));
 
   // Le résumé, replié s'il est long (bouton « Lire la suite »)
   colonneDroite.appendChild(creer("h2", "", "Résumé"));
@@ -1440,6 +1460,135 @@ function dureeLisible(minutes) {
   return heures + " h" + (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") + " min" : "");
 }
 
+// --- Kitsu : une autre base d'animés gratuite, pour les images d'épisodes ---------
+// AniList n'a pas toujours les images (ni les titres) des épisodes. Kitsu, si :
+// on lui demande ce qui manque. Kitsu a ses propres numéros d'animés, mais il sait
+// à quel numéro AniList correspond chacun (c'est la « correspondance » ou mapping).
+const KITSU = "https://kitsu.app/api/edge";
+const numerosKitsu = new Map();   // numéro AniList → promesse du numéro Kitsu (ou null)
+const pagesKitsu = new Map();     // « numéroKitsu|départ » → promesse des épisodes
+
+async function lireKitsu(adresse) {
+  const reponse = await fetch(KITSU + adresse, { headers: { Accept: "application/vnd.api+json" } });
+  if (!reponse.ok) throw new Error("Kitsu a répondu avec le code " + reponse.status);
+  return reponse.json();
+}
+
+function numeroKitsu(idAniList) {
+  if (!numerosKitsu.has(idAniList)) {
+    numerosKitsu.set(idAniList, lireKitsu("/mappings?filter[externalSite]=anilist/anime&filter[externalId]=" + idAniList +
+      "&include=item&fields[anime]=episodeCount")
+      .then(donnees => donnees.data.length ? donnees.data[0].relationships.item.data.id : null)
+      .catch(() => { numerosKitsu.delete(idAniList); return null; }));
+  }
+  return numerosKitsu.get(idAniList);
+}
+
+// Les épisodes « debut » à « fin » chez Kitsu : { 12: { titre, image }, … }
+// Kitsu donne 20 épisodes par page : pour un bloc de 100, on demande 5 pages en même temps.
+async function episodesKitsu(idAniList, debut, fin) {
+  const id = await numeroKitsu(idAniList);
+  if (!id) return {};
+  const pages = [];
+  for (let depart = debut - 1; depart < fin; depart += 20) {
+    const cle = id + "|" + depart;
+    if (!pagesKitsu.has(cle)) {
+      pagesKitsu.set(cle, lireKitsu("/anime/" + id + "/episodes?sort=number&page[limit]=20&page[offset]=" + depart +
+        "&fields[episodes]=number,canonicalTitle,titles,thumbnail")
+        .then(donnees => donnees.data)
+        .catch(() => { pagesKitsu.delete(cle); return []; }));
+    }
+    pages.push(pagesKitsu.get(cle));
+  }
+  const resultat = {};
+  for (const episode of (await Promise.all(pages)).flat()) {
+    const a = episode.attributes;
+    const titres = a.titles || {};
+    let titre = titres.en_us || titres.en || a.canonicalTitle || "";
+    if (/^episode \d+$/i.test(titre.trim())) titre = ""; // « Episode 5 » : ce n'est pas un vrai titre
+    const vignette = a.thumbnail || {};
+    const image = vignette.medium || vignette.original || null;
+    resultat[a.number] = {
+      titre: titre,
+      image: /^https:\/\//.test(image || "") ? image : null,
+    };
+  }
+  return resultat;
+}
+
+// --- Où regarder : les plateformes officielles connues d'AniList ------------------
+// Les plateformes les plus utiles en France d'abord ; certaines n'existent
+// qu'aux États-Unis : on le signale.
+const ORDRE_PLATEFORMES = ["Crunchyroll", "ADN", "Animation Digital Network", "Netflix", "Disney Plus",
+  "Amazon Prime Video", "Wakanim", "YouTube", "Bilibili TV"];
+const PLATEFORMES_USA = ["Hulu", "Adult Swim", "Hoopla", "HIDIVE", "Funimation", "Tubi TV", "Max", "HBO Max", "VRV", "RetroCrush"];
+
+function plateformesDe(media) {
+  const vues = new Set();
+  const liens = (media.externalLinks || [])
+    .filter(l => l.type === "STREAMING" && /^https?:\/\//.test(l.url || ""))
+    .filter(l => !vues.has(l.site) && vues.add(l.site)) // chaque site une seule fois
+    .map(l => ({
+      site: l.site,
+      url: l.url.replace(/^http:/, "https:"),
+      icone: /^https:\/\//.test(l.icon || "") ? l.icon : null,
+      couleur: /^#[0-9a-f]{3,8}$/i.test(l.color || "") ? l.color : null,
+      usa: PLATEFORMES_USA.includes(l.site),
+    }));
+  const rang = l => {
+    const position = ORDRE_PLATEFORMES.indexOf(l.site);
+    return (l.usa ? 100 : 0) + (position === -1 ? 50 : position);
+  };
+  return liens.sort((a, b) => rang(a) - rang(b));
+}
+
+// JustWatch indique où un titre est disponible EN FRANCE (AniList ne le sait pas)
+function lienJustWatch(media) {
+  return "https://www.justwatch.com/fr/recherche?q=" + encodeURIComponent(titreDe(media));
+}
+
+// Le petit encadré « Où regarder » de la fiche
+function creerOuRegarder(media) {
+  const bloc = creer("section", "ou-regarder");
+  bloc.appendChild(creer("h2", "", "Où regarder"));
+  const plateformes = plateformesDe(media);
+  if (plateformes.length) {
+    const liste = creer("ul", "plateformes");
+    for (const p of plateformes) {
+      const element = creer("li");
+      const lien = creer("a", "plateforme");
+      lien.href = p.url;
+      lien.target = "_blank";
+      lien.rel = "noopener";
+      if (p.couleur) lien.style.setProperty("--couleur-plateforme", p.couleur);
+      const pastille = creer("span", "plateforme-icone");
+      if (p.icone) {
+        const image = document.createElement("img");
+        image.src = p.icone;
+        image.alt = "";
+        image.loading = "lazy";
+        pastille.appendChild(image);
+      } else {
+        pastille.textContent = p.site.charAt(0);
+      }
+      lien.appendChild(pastille);
+      lien.appendChild(creer("span", "plateforme-nom", p.site));
+      if (p.usa) lien.appendChild(creer("span", "plateforme-pays", "USA"));
+      element.appendChild(lien);
+      liste.appendChild(element);
+    }
+    bloc.appendChild(liste);
+  } else {
+    bloc.appendChild(creer("p", "message-petit", "Aucune plateforme officielle connue par AniList pour ce titre."));
+  }
+  const verifier = creer("a", "bouton-texte", "Disponible en France ? Vérifier sur JustWatch ↗");
+  verifier.href = lienJustWatch(media);
+  verifier.target = "_blank";
+  verifier.rel = "noopener";
+  bloc.appendChild(verifier);
+  return bloc;
+}
+
 // Combien d'épisodes par « bloc » quand une série est très longue (One Piece…)
 const TAILLE_BLOC = 100;
 
@@ -1456,7 +1605,7 @@ function afficherEpisodes(zone, media, fiables) {
       const numero = Number(morceaux[1]);
       infos[numero] = {
         titre: morceaux[2],
-        image: /^https:\/\//.test(episode.thumbnail || "") ? episode.thumbnail : null,
+        images: /^https:\/\//.test(episode.thumbnail || "") ? [episode.thumbnail] : [],
         // Les liens sont parfois en « http:// » : on les passe en « https:// », plus sûr
         lien: /^https?:\/\//.test(episode.url || "") ? episode.url.replace(/^http:/, "https:") : null,
       };
@@ -1535,10 +1684,14 @@ function afficherEpisodes(zone, media, fiables) {
   fin.appendChild(noter);
   zone.appendChild(fin);
 
-  if (!fiables) {
-    zone.appendChild(creer("p", "note-langue",
-      "Les titres d'épisodes donnés par AniList pour cette saison sont ceux d'une autre saison : on n'affiche que les numéros."));
-  }
+  // Titres d'AniList faux pour cette saison : on les cache (Kitsu donnera peut-être les bons)
+  const noteTitres = creer("p", "note-langue",
+    "Les titres d'épisodes de cette saison sont introuvables pour l'instant : on n'affiche que les numéros.");
+  noteTitres.hidden = fiables;
+  zone.appendChild(noteTitres);
+
+  // La plateforme principale : le lien « Regarder » des épisodes qui n'ont pas le leur
+  const plateforme = plateformesDe(media)[0];
 
   // --- Les blocs de 100 épisodes pour les très longues séries
   const nombreDeBlocs = Math.ceil(total / TAILLE_BLOC);
@@ -1559,11 +1712,10 @@ function afficherEpisodes(zone, media, fiables) {
   }
 
   const grille = creer("ol", "grille-episodes");
-  // Des cartes avec image seulement si la plupart des épisodes en ont une ;
-  // sinon, des cartes compactes (numéro + titre), qui prennent moins de place
-  const avecImage = Object.values(infos).filter(i => i.image).length;
-  if (avecImage < total / 2) grille.classList.add("sans-images");
-  let imagesEnErreur = 0;
+  // L'image « de secours » des épisodes sans vignette : la bannière de l'animé
+  // (ou sa couverture), assombrie, avec le numéro de l'épisode par-dessus
+  const fond = media.bannerImage || (media.coverImage && media.coverImage.extraLarge);
+  if (fond) grille.style.setProperty("--fond-episode", "url(" + JSON.stringify(fond) + ")");
   zone.appendChild(grille);
 
   function mettreAJourProgression() {
@@ -1590,6 +1742,26 @@ function afficherEpisodes(zone, media, fiables) {
     for (let numero = debut; numero <= finBloc; numero++) {
       grille.appendChild(creerEpisode(numero));
     }
+    completerAvecKitsu(bloc, debut, finBloc);
+  }
+
+  // Va chercher chez Kitsu les images et titres qui manquent pour ce bloc,
+  // puis redessine la grille (une seule fois par bloc)
+  const blocsCompletes = new Set();
+  async function completerAvecKitsu(numeroBloc, debut, finBloc) {
+    if (blocsCompletes.has(numeroBloc) || debut > sortis) return;
+    blocsCompletes.add(numeroBloc);
+    const kitsu = await episodesKitsu(media.id, debut, finBloc);
+    let change = false;
+    for (const [numero, k] of Object.entries(kitsu)) {
+      const info = infos[numero] || (infos[numero] = {});
+      // Les images de Kitsu passent en premier (celles d'AniList ne s'affichent pas
+      // toujours) ; celle d'AniList reste en réserve si celle de Kitsu échoue
+      if (k.image) { info.images = [k.image, ...(info.images || [])]; change = true; }
+      if (!info.titre && k.titre) { info.titre = k.titre; change = true; noteTitres.hidden = true; }
+    }
+    // On redessine seulement si la fiche est encore ouverte sur le même bloc
+    if (change && grille.isConnected && bloc === numeroBloc) dessinerGrille();
   }
 
   function creerEpisode(numero) {
@@ -1607,17 +1779,19 @@ function afficherEpisodes(zone, media, fiables) {
 
     const vignette = creer("span", "episode-vignette");
     vignette.appendChild(creer("span", "episode-grand-numero", String(numero)));
-    if (info.image) {
+    const images = info.images || [];
+    if (images.length) {
       const image = document.createElement("img");
-      image.src = info.image;
+      let essai = 0;
+      image.src = images[0];
       image.alt = "";
       image.loading = "lazy";
-      // Si l'image ne se charge pas, on la retire : le grand numéro reste visible.
-      // Si plusieurs images échouent, on passe toute la grille en cartes compactes.
+      // Si l'image ne se charge pas, on essaie la suivante ; s'il n'y en a plus,
+      // on la retire : l'image de secours (la bannière) reste visible
       image.addEventListener("error", function () {
-        image.remove();
-        imagesEnErreur++;
-        if (imagesEnErreur >= 3) grille.classList.add("sans-images");
+        essai++;
+        if (essai < images.length) image.src = images[essai];
+        else image.remove();
       });
       vignette.appendChild(image);
     }
@@ -1652,9 +1826,11 @@ function afficherEpisodes(zone, media, fiables) {
         });
         actions.appendChild(jusquIci);
       }
-      if (info.lien) {
+      const lien = info.lien || (plateforme && plateforme.url);
+      if (lien) {
         const regarder = creer("a", "episode-action", "Regarder ↗");
-        regarder.href = info.lien;
+        regarder.href = lien;
+        regarder.title = info.lien ? "Regarder cet épisode" : "Regarder sur " + plateforme.site;
         regarder.target = "_blank";
         regarder.rel = "noopener";
         actions.appendChild(regarder);
