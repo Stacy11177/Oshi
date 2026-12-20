@@ -3222,3 +3222,12 @@ window.addEventListener("hashchange", naviguer);
 // Et on affiche la bonne page dès l'ouverture du site
 mettreAJourPastille();
 naviguer();
+
+// Installe le « service worker » (fichier sw.js) : il fait en sorte que le
+// navigateur charge toujours la dernière version du site après une mise à jour.
+// Il ne fonctionne que sur un vrai site (https), pas en ouvrant index.html à la main.
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {
+    // Pas grave s'il ne s'installe pas : le site marche quand même
+  });
+}

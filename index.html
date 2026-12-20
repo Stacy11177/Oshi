@@ -25,7 +25,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&text=%E6%8E%A8%E3%81%97&display=swap">
 
   <!-- On relie la feuille de style -->
-  <link rel="stylesheet" href="style.css">
+  <!-- « ?v=6 » : numéro de version. On l'augmente à chaque mise à jour du site :
+       le navigateur voit une nouvelle adresse et recharge forcément le fichier. -->
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -146,6 +148,6 @@
   <div id="notifications" class="notifications" aria-live="polite"></div>
 
   <!-- On charge le JavaScript en dernier, une fois que la page est construite -->
-  <script src="app.js"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
