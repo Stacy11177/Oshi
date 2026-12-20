@@ -11,7 +11,8 @@ Un journal d'animés et de mangas façon Letterboxd : recherche un titre, ouvre 
 - **Cartes** : score AniList, ta note si le titre est dans ton journal, et un signet pour l'ajouter à ta liste en un clic
 - **Fiche** : bannière et couleurs tirées de la couverture, score et popularité, bande-annonce, résumé repliable, personnages, tomes (couvertures japonaises ou françaises), œuvres du même univers et recommandations
 - **Saisons** : sur la fiche d'un animé, toutes ses saisons, films et spéciaux, pour choisir celle à voir et à noter
-- **Épisodes** : vignettes, coche « vu », « Vu jusqu'ici », barre de progression, date du prochain épisode, découpage par 100 pour les longues séries
+- **Épisodes** : vignettes (complétées par Kitsu quand AniList n'en a pas), coche « vu », « Vu jusqu'ici », bouton « Regarder », barre de progression, date du prochain épisode, découpage par 100 pour les longues séries
+- **Où regarder** : bouton « Regarder sur… » et liste des plateformes officielles sur la fiche d'un animé, avec un lien JustWatch pour vérifier la disponibilité en France
 - **Noter** : de ½ à 5 étoiles, date et avis, enregistrés dans le navigateur
 - **Mon journal** : entrées par mois, vue Liste ou Affiches, recherche, filtre, modification, suppression annulable
 - **Ma liste « À voir / À lire »** : un titre noté en sort tout seul ; le nombre de titres s'affiche dans le menu
@@ -37,4 +38,5 @@ Aucune installation : ouvre `index.html` dans ton navigateur.
 
 - Animés et mangas : [AniList](https://anilist.co) (API GraphQL gratuite)
 - Couvertures des tomes : [MangaDex](https://mangadex.org)
+- Images et titres d'épisodes manquants : [Kitsu](https://kitsu.app)
 - Tes notes restent dans ton navigateur (`localStorage`) : pense à exporter ton journal de temps en temps.
