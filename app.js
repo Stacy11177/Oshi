@@ -3,7 +3,7 @@
   C'est ici qu'on appelle l'API AniList, qu'on affiche les résultats
   et (plus tard) qu'on enregistrera tes notes.
 
-  Étape 2 : premier appel à AniList, avec une recherche écrite « en dur ».
+  Étape 3 : la barre de recherche lance une recherche AniList (animé ou manga).
 */
 
 // ------------------------------------------------------------
@@ -14,11 +14,12 @@
 const ANILIST_URL = "https://graphql.anilist.co";
 
 // La requête GraphQL de recherche.
+// isAdult: false écarte les titres pour adultes.
 // $search et $type sont des « variables » : on leur donnera une valeur au moment de l'envoi.
 const REQUETE_RECHERCHE = `
   query ($search: String, $type: MediaType) {
     Page(perPage: 12) {
-      media(search: $search, type: $type, sort: SEARCH_MATCH) {
+      media(search: $search, type: $type, sort: SEARCH_MATCH, isAdult: false) {
         id
         title { romaji english }
         coverImage { large }
@@ -64,20 +65,21 @@ async function rechercherSurAniList(texte, type) {
 // 3. Une fonction qui affiche les résultats sur la page
 // ------------------------------------------------------------
 function afficherResultats(resultats, titreRecherche) {
-  // On récupère la zone <main id="app"> du fichier index.html
-  const app = document.getElementById("app");
-  app.innerHTML = ""; // on vide la zone
+  // On récupère la zone <section id="resultats"> du fichier index.html
+  const zone = document.getElementById("resultats");
+  zone.innerHTML = ""; // on vide la zone (anciens résultats)
 
   // Le titre de la section
   const titre = document.createElement("h2");
   titre.textContent = "Résultats pour « " + titreRecherche + " »";
-  app.appendChild(titre);
+  zone.appendChild(titre);
 
   // Aucun résultat ?
   if (resultats.length === 0) {
     const vide = document.createElement("p");
-    vide.textContent = "Aucun résultat.";
-    app.appendChild(vide);
+    vide.className = "message";
+    vide.textContent = "Aucun résultat. Vérifie l'orthographe, ou essaie le titre japonais.";
+    zone.appendChild(vide);
     return;
   }
 
@@ -113,37 +115,66 @@ function afficherResultats(resultats, titreRecherche) {
     grille.appendChild(carte);
   }
 
-  app.appendChild(grille);
+  zone.appendChild(grille);
 }
 
 // Affiche un message (chargement, erreur…) à la place du contenu
 function afficherMessage(texte) {
-  const app = document.getElementById("app");
-  app.innerHTML = "";
+  const zone = document.getElementById("resultats");
+  zone.innerHTML = "";
   const p = document.createElement("p");
   p.className = "message";
   p.textContent = texte;
-  app.appendChild(p);
+  zone.appendChild(p);
 }
 
 // ------------------------------------------------------------
-// 4. On lance une recherche de test au chargement de la page
+// 4. La recherche : lancée quand on envoie le formulaire
 // ------------------------------------------------------------
-async function demarrer() {
-  const recherche = "Frieren"; // recherche écrite en dur (on ajoutera une vraie barre à l'étape 3)
-
+async function lancerRecherche(texte, type) {
   afficherMessage("Chargement…");
 
   // try / catch : on « essaie » le code, et s'il y a une erreur, on l'« attrape »
   // pour afficher un message clair au lieu de laisser la page planter.
   try {
-    const resultats = await rechercherSurAniList(recherche, "ANIME");
+    const resultats = await rechercherSurAniList(texte, type);
     console.log("Réponse d'AniList :", resultats); // visible dans la console
-    afficherResultats(resultats, recherche);
+    afficherResultats(resultats, texte);
   } catch (erreur) {
     console.error(erreur);
-    afficherMessage("Impossible de contacter AniList. Vérifie ta connexion et recharge la page.");
+    afficherMessage("Impossible de contacter AniList. Vérifie ta connexion et réessaie.");
   }
 }
 
-demarrer();
+// On récupère le formulaire et le champ de texte dans la page
+const formulaire = document.getElementById("formulaire-recherche");
+const champ = document.getElementById("champ-recherche");
+
+// addEventListener : « quand il se passe tel événement, exécute cette fonction ».
+// Ici, l'événement « submit » = le formulaire est envoyé (Entrée ou clic sur le bouton).
+formulaire.addEventListener("submit", function (evenement) {
+  // Par défaut, envoyer un formulaire recharge la page : on l'en empêche.
+  evenement.preventDefault();
+
+  // .trim() enlève les espaces au début et à la fin
+  const texte = champ.value.trim();
+  if (texte === "") {
+    champ.focus(); // rien à chercher : on remet le curseur dans le champ
+    return;
+  }
+
+  // On lit quel bouton radio est coché : "ANIME" ou "MANGA"
+  const type = formulaire.querySelector('input[name="type"]:checked').value;
+
+  lancerRecherche(texte, type);
+});
+
+// Quand on change Animé ↔ Manga alors qu'un titre est déjà tapé,
+// on relance directement la recherche, c'est plus pratique.
+for (const bouton of formulaire.querySelectorAll('input[name="type"]')) {
+  bouton.addEventListener("change", function () {
+    if (champ.value.trim() !== "") {
+      formulaire.requestSubmit(); // fait comme si on avait appuyé sur « Rechercher »
+    }
+  });
+}

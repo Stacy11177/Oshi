@@ -28,7 +28,44 @@
   </header>
 
   <!-- Contenu principal : c'est ici que app.js affichera les différentes pages -->
-  <main id="app"></main>
+  <main id="app">
+
+    <!-- Accueil + barre de recherche -->
+    <section class="accueil">
+      <h1>Garde une trace de tout ce que tu regardes et lis.</h1>
+      <p>Recherche un animé ou un manga, note-le, et ajoute-le à ton journal.</p>
+
+      <!--
+        Un <form> (formulaire) regroupe la zone de texte et le bouton.
+        Appuyer sur Entrée ou cliquer sur « Rechercher » « envoie » le formulaire :
+        app.js intercepte cet envoi pour lancer la recherche.
+      -->
+      <form id="formulaire-recherche" class="recherche">
+        <!-- Le choix Animé / Manga : deux boutons radio portant le même « name »,
+             donc un seul peut être coché à la fois -->
+        <div class="choix-type">
+          <label>
+            <input type="radio" name="type" value="ANIME" checked>
+            <span>Animé</span>
+          </label>
+          <label>
+            <input type="radio" name="type" value="MANGA">
+            <span>Manga</span>
+          </label>
+        </div>
+
+        <div class="barre">
+          <input type="search" id="champ-recherche" placeholder="Ex. : Frieren, One Piece…"
+                 aria-label="Titre à rechercher" autocomplete="off">
+          <button type="submit">Rechercher</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Zone où app.js affichera les résultats -->
+    <section id="resultats"></section>
+
+  </main>
 
   <footer class="site-footer">
     Données fournies par <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>
