@@ -34,16 +34,17 @@
     <!-- 推し (oshi) : en japonais, « son personnage ou sa série préférée » -->
     <a href="#/" class="logo">
       <span class="logo-kanji" aria-hidden="true">推し</span>
-      <span>Oshi</span>
+      <span class="logo-texte">Oshi</span>
     </a>
     <nav class="menu">
       <a href="#/">Rechercher</a>
+      <a href="#/liste">Ma liste</a>
       <a href="#/journal">Mon journal</a>
     </nav>
   </header>
 
   <!--
-    Contenu principal. Il contient trois « pages » ; une seule est visible à la fois.
+    Contenu principal. Il contient quatre « pages » ; une seule est visible à la fois.
     L'attribut « hidden » cache une page : app.js l'enlève ou le remet
     selon l'adresse (ex. #/manga/30013 affiche la fiche de ce manga).
   -->
@@ -97,6 +98,9 @@
 
     <!-- Page 3 : le journal (rempli par app.js) -->
     <div id="page-journal" hidden></div>
+
+    <!-- Page 4 : la liste « À voir / À lire » (remplie par app.js) -->
+    <div id="page-liste" hidden></div>
 
   </main>
 

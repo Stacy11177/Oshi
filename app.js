@@ -12,7 +12,8 @@
     6. La liste des tomes et leurs couvertures (manga, via MangaDex)
     7. Le journal : noter et enregistrer dans le navigateur
     8. La page « Mon journal » : liste, modification, suppression, export, import
-    9. La navigation entre les pages
+    9. La liste « À voir / À lire »
+   10. La navigation entre les pages
 */
 
 
@@ -404,8 +405,13 @@ function afficherFiche(media) {
   }
   colonneDroite.appendChild(genres);
 
-  // Le panneau « Noter et ajouter à mon journal » (partie 7)
-  colonneDroite.appendChild(creerPanneauJournal(media));
+  // Le bouton « + À voir » / « + À lire » (partie 9)
+  const boutonListe = creerBoutonListe(media);
+  colonneDroite.appendChild(boutonListe);
+
+  // Le panneau « Noter et ajouter à mon journal » (partie 7).
+  // On lui passe le bouton : noter un titre le retire de la liste, il faudra alors le mettre à jour.
+  colonneDroite.appendChild(creerPanneauJournal(media, boutonListe));
 
   colonneDroite.appendChild(creer("h2", "", "Résumé"));
   colonneDroite.appendChild(creer("p", "resume", nettoyerResume(media.description)));
@@ -847,7 +853,7 @@ function creerEtoiles(quandOnChange, noteDeDepart) {
 }
 
 // --- Le panneau de la fiche -------------------------------------------------
-function creerPanneauJournal(media) {
+function creerPanneauJournal(media, boutonListe) {
   const panneau = creer("section", "panneau-journal");
   panneau.appendChild(creer("h2", "", "Noter et ajouter à mon journal"));
 
@@ -920,13 +926,20 @@ function creerPanneauJournal(media) {
       ajouteLe: new Date().toISOString(),
     });
 
+    // Comme sur Letterboxd : un titre noté quitte la liste « À voir / À lire »
+    const etaitDansLaListe = estDansLaListe(media.id);
+    retirerDeLaListe(media.id);
+    boutonListe.mettreAJour();
+
     // On remet le formulaire à zéro et on met à jour l'historique
     note = 0;
     etoiles.remettreAZero();
     texteNote.textContent = "Pas de note";
     champAvis.value = "";
     champDate.value = dateDuJour();
-    confirmation.textContent = "✓ Ajouté à ton journal";
+    confirmation.textContent = etaitDansLaListe
+      ? "✓ Ajouté à ton journal, et retiré de ta liste " + motListe(media.type)
+      : "✓ Ajouté à ton journal";
     afficherHistorique(historique, media.id);
   });
 
@@ -1217,7 +1230,8 @@ function creerBoutonsSauvegarde() {
 
 function exporterJournal() {
   // JSON.stringify(…, null, 2) : texte bien indenté, lisible par un humain
-  const texte = JSON.stringify({ application: "Oshi", version: 1, entrees: lireJournal() }, null, 2);
+  // La sauvegarde contient le journal ET la liste « À voir / À lire »
+  const texte = JSON.stringify({ application: "Oshi", version: 2, entrees: lireJournal(), aVoir: lireListe() }, null, 2);
   // Un « Blob » est un fichier fabriqué en mémoire ; on crée un lien vers lui et on « clique » dessus
   const fichier = new Blob([texte], { type: "application/json" });
   const lien = document.createElement("a");
@@ -1282,23 +1296,225 @@ async function importerJournal(fichier) {
     ajoutees++;
   }
   enregistrerJournal(journal);
+
+  // La liste « À voir / À lire » (seulement dans les sauvegardes récentes, version 2)
+  let ajoutesListe = 0;
+  if (donnees && Array.isArray(donnees.aVoir)) {
+    const liste = lireListe();
+    const dansLaListe = new Set(liste.map(e => e.mediaId));
+    for (const brut of donnees.aVoir) {
+      const element = elementListeValide(brut);
+      if (element && !dansLaListe.has(element.mediaId)) {
+        liste.push(element);
+        dansLaListe.add(element.mediaId);
+        ajoutesListe++;
+      }
+    }
+    enregistrerListe(liste);
+  }
+
   afficherPageJournal();
 
   let texte = "✓ " + ajoutees + " entrée" + (ajoutees > 1 ? "s importées" : " importée");
   if (ignorees) texte += ", " + ignorees + " déjà présente" + (ignorees > 1 ? "s" : "");
   if (invalides) texte += ", " + invalides + " illisible" + (invalides > 1 ? "s" : "");
+  if (ajoutesListe) texte += ", " + ajoutesListe + " titre" + (ajoutesListe > 1 ? "s ajoutés" : " ajouté") + " à ta liste";
   message().textContent = texte + ".";
 }
 
 
 // ============================================================
-// 9. LA NAVIGATION ENTRE LES PAGES
+// 9. LA LISTE « À VOIR / À LIRE »
+// ============================================================
+// Les titres que tu veux regarder ou lire plus tard (la « watchlist » de Letterboxd).
+// Même principe que le journal : une liste gardée dans le localStorage.
+// Chaque élément : { mediaId, type, titre, couverture, ajouteLe }.
+// Un titre n'y apparaît qu'une fois, et il en sort quand tu le notes dans ton journal.
+
+const CLE_LISTE = "oshi-a-voir";
+
+function lireListe() {
+  try {
+    const texte = localStorage.getItem(CLE_LISTE);
+    return texte ? JSON.parse(texte) : [];
+  } catch (erreur) {
+    console.error("Liste illisible :", erreur);
+    return [];
+  }
+}
+
+function enregistrerListe(liste) {
+  localStorage.setItem(CLE_LISTE, JSON.stringify(liste));
+}
+
+function estDansLaListe(mediaId) {
+  return lireListe().some(element => element.mediaId === mediaId);
+}
+
+function ajouterALaListe(media) {
+  if (estDansLaListe(media.id)) return; // déjà dedans : rien à faire
+  const liste = lireListe();
+  liste.push({
+    mediaId: media.id,
+    type: media.type,
+    titre: titreDe(media),
+    couverture: media.coverImage.extraLarge,
+    ajouteLe: new Date().toISOString(),
+  });
+  enregistrerListe(liste);
+}
+
+function retirerDeLaListe(mediaId) {
+  enregistrerListe(lireListe().filter(element => element.mediaId !== mediaId));
+}
+
+// « À voir » pour un animé, « À lire » pour un manga
+function motListe(type) {
+  return type === "ANIME" ? "À voir" : "À lire";
+}
+
+// Vérifie un élément venu d'un fichier importé (même idée que entreeValide)
+function elementListeValide(brut) {
+  if (!brut || typeof brut !== "object") return null;
+  const element = {
+    mediaId: Number(brut.mediaId),
+    type: brut.type,
+    titre: String(brut.titre || "").slice(0, 300),
+    couverture: typeof brut.couverture === "string" && brut.couverture.startsWith("https://") ? brut.couverture : "",
+    ajouteLe: typeof brut.ajouteLe === "string" ? brut.ajouteLe : new Date().toISOString(),
+  };
+  const valable = Number.isInteger(element.mediaId) && element.mediaId > 0 &&
+    (element.type === "ANIME" || element.type === "MANGA") && element.titre !== "";
+  return valable ? element : null;
+}
+
+// --- Le bouton de la fiche ---------------------------------------------------
+// Un seul bouton qui bascule : « + À voir » ↔ « ✓ Dans ta liste À voir ».
+function creerBoutonListe(media) {
+  const bouton = creer("button", "bouton-liste");
+  bouton.type = "button";
+
+  // Met le texte et l'apparence du bouton en accord avec la liste
+  bouton.mettreAJour = function () {
+    const dedans = estDansLaListe(media.id);
+    bouton.textContent = dedans ? "✓ Dans ta liste " + motListe(media.type) : "+ " + motListe(media.type);
+    bouton.classList.toggle("actif", dedans);
+    // aria-pressed : indique aux lecteurs d'écran que c'est un bouton « enfoncé » ou non
+    bouton.setAttribute("aria-pressed", dedans ? "true" : "false");
+    bouton.title = dedans ? "Retirer de ta liste" : "Ajouter à ta liste " + motListe(media.type);
+  };
+
+  bouton.addEventListener("click", function () {
+    if (estDansLaListe(media.id)) {
+      retirerDeLaListe(media.id);
+    } else {
+      ajouterALaListe(media);
+    }
+    bouton.mettreAJour();
+  });
+
+  bouton.mettreAJour();
+  return bouton;
+}
+
+// --- La page « Ma liste » ----------------------------------------------------
+let filtreListe = "TOUT"; // "TOUT", "ANIME" ou "MANGA"
+
+function afficherPageListe() {
+  const page = document.getElementById("page-liste");
+  page.innerHTML = "";
+
+  const toute = lireListe();
+  const nbAnimes = toute.filter(e => e.type === "ANIME").length;
+
+  const entete = creer("div", "journal-entete");
+  const blocTitre = creer("div");
+  blocTitre.appendChild(creer("h1", "journal-titre", "À voir / À lire"));
+  blocTitre.appendChild(creer("p", "journal-stats",
+    nbAnimes + " animé" + (nbAnimes > 1 ? "s" : "") + " à voir · " +
+    (toute.length - nbAnimes) + " manga" + (toute.length - nbAnimes > 1 ? "s" : "") + " à lire"));
+  entete.appendChild(blocTitre);
+  page.appendChild(entete);
+
+  if (toute.length === 0) {
+    const vide = creer("div", "journal-vide");
+    vide.appendChild(creer("p", "", "Ta liste est vide. Sur la fiche d'un titre, clique sur « + À voir » ou « + À lire » pour l'y ajouter."));
+    const lien = creer("a", "bouton-principal", "Rechercher un titre");
+    lien.href = "#/";
+    vide.appendChild(lien);
+    page.appendChild(vide);
+    return;
+  }
+
+  // Le filtre Tout / Animés / Mangas
+  const filtre = creer("div", "choix-type choix-filtre");
+  for (const [valeur, texte] of [["TOUT", "Tout"], ["ANIME", "Animés"], ["MANGA", "Mangas"]]) {
+    const etiquette = document.createElement("label");
+    const bouton = document.createElement("input");
+    bouton.type = "radio";
+    bouton.name = "filtre-liste";
+    bouton.value = valeur;
+    bouton.checked = (valeur === filtreListe);
+    bouton.addEventListener("change", function () {
+      filtreListe = valeur;
+      afficherPageListe();
+    });
+    etiquette.appendChild(bouton);
+    etiquette.appendChild(creer("span", "", texte));
+    filtre.appendChild(etiquette);
+  }
+  page.appendChild(filtre);
+
+  // Le plus récemment ajouté en premier
+  const elements = toute
+    .filter(e => filtreListe === "TOUT" || e.type === filtreListe)
+    .sort((a, b) => b.ajouteLe.localeCompare(a.ajouteLe));
+
+  if (elements.length === 0) {
+    page.appendChild(creer("p", "message", "Rien dans cette catégorie."));
+    return;
+  }
+
+  const grille = creer("div", "grille grille-liste");
+  for (const element of elements) {
+    const bloc = creer("div", "element-liste");
+
+    // La couverture et le titre mènent à la fiche
+    const carte = creer("a", "carte");
+    carte.href = "#/" + element.type.toLowerCase() + "/" + element.mediaId;
+    const image = document.createElement("img");
+    image.src = element.couverture;
+    image.alt = "Couverture de " + element.titre;
+    image.loading = "lazy";
+    carte.appendChild(image);
+    carte.appendChild(creer("p", "carte-titre", element.titre));
+    carte.appendChild(creer("p", "carte-infos", element.type === "ANIME" ? "Animé" : "Manga"));
+    bloc.appendChild(carte);
+
+    const retirer = creer("button", "bouton-texte bouton-retirer", "Retirer");
+    retirer.type = "button";
+    retirer.setAttribute("aria-label", "Retirer « " + element.titre + " » de ta liste");
+    retirer.addEventListener("click", function () {
+      retirerDeLaListe(element.mediaId);
+      afficherPageListe();
+    });
+    bloc.appendChild(retirer);
+
+    grille.appendChild(bloc);
+  }
+  page.appendChild(grille);
+}
+
+
+// ============================================================
+// 10. LA NAVIGATION ENTRE LES PAGES
 // ============================================================
 // L'adresse après le « # » dit quelle page afficher :
 //   #/             → la recherche
 //   #/anime/123    → la fiche de l'animé n°123 (numéro AniList)
 //   #/manga/123    → la fiche du manga n°123
 //   #/journal      → le journal
+//   #/liste        → la liste « À voir / À lire »
 // Avantages : les boutons Précédent/Suivant du navigateur marchent,
 // et on peut copier l'adresse d'une fiche pour la partager.
 
@@ -1306,9 +1522,10 @@ const pages = {
   recherche: document.getElementById("page-recherche"),
   fiche: document.getElementById("page-fiche"),
   journal: document.getElementById("page-journal"),
+  liste: document.getElementById("page-liste"),
 };
 
-// Montre une page et cache les deux autres
+// Montre une page et cache les autres
 function montrerPage(nom) {
   for (const cle in pages) {
     pages[cle].hidden = (cle !== nom);
@@ -1329,6 +1546,10 @@ function naviguer() {
     montrerPage("journal");
     afficherPageJournal(); // on redessine : le journal a pu changer depuis la dernière visite
     document.title = "Mon journal — Oshi";
+  } else if (adresse === "#/liste") {
+    montrerPage("liste");
+    afficherPageListe(); // on redessine : la liste a pu changer
+    document.title = "À voir / À lire — Oshi";
   } else {
     // Toute autre adresse : la recherche. Les résultats précédents sont
     // toujours là, puisque la page était seulement cachée.
