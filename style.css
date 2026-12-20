@@ -1,0 +1,113 @@
+/*
+  style.css : l'APPARENCE de la page.
+  Chaque bloc dit « pour tel élément, applique tels styles ».
+*/
+
+/* --- Variables : les couleurs du site, réunies à un seul endroit --- */
+:root {
+  --fond: #14181d;          /* fond principal, gris-bleu très sombre */
+  --fond-carte: #1f252c;    /* fond des cartes et blocs */
+  --texte: #d8e0e8;         /* texte normal */
+  --texte-doux: #8a96a3;    /* texte secondaire */
+  --accent: #ff6b8b;        /* couleur d'accent (rose) */
+}
+
+/* Remise à zéro : les tailles incluent les bordures et marges internes */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  /* La page occupe toute la hauteur, le pied de page reste en bas */
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* --- En-tête --- */
+.site-header {
+  display: flex;
+  justify-content: space-between; /* logo à gauche, menu à droite */
+  align-items: center;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid #2a323b;
+}
+
+.logo {
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.menu a {
+  margin-left: 1.5rem;
+  color: var(--texte-doux);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+}
+
+/* Survol d'un lien du menu */
+.menu a:hover {
+  color: var(--texte);
+}
+
+/* --- Contenu principal --- */
+main {
+  flex: 1;                /* prend toute la place disponible */
+  width: 100%;
+  max-width: 1000px;      /* pas trop large sur grand écran */
+  margin: 0 auto;         /* centré */
+  padding: 2rem;
+}
+
+.accueil {
+  text-align: center;
+  padding: 4rem 0;
+}
+
+.accueil h1 {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.accueil p {
+  color: var(--texte-doux);
+}
+
+/* --- Pied de page --- */
+.site-footer {
+  text-align: center;
+  padding: 1.5rem;
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.site-footer a {
+  color: var(--accent);
+}
+
+/* --- Petits écrans (téléphones) --- */
+@media (max-width: 600px) {
+  .site-header {
+    padding: 1rem;
+  }
+  .menu a {
+    margin-left: 1rem;
+  }
+  .accueil h1 {
+    font-size: 1.5rem;
+  }
+}

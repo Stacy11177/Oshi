@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!--
+  index.html : la STRUCTURE de la page.
+  Le HTML décrit ce qu'il y a sur la page (un en-tête, un titre, un paragraphe…),
+  sans s'occuper de l'apparence (c'est le rôle de style.css)
+  ni du comportement (c'est le rôle de app.js).
+-->
+<html lang="fr">
+<head>
+  <!-- Encodage des caractères : indispensable pour afficher correctement é, è, à… -->
+  <meta charset="UTF-8">
+  <!-- Adapte la page à la largeur des téléphones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Oshi — ton journal d'animés et de mangas</title>
+
+  <!-- On relie la feuille de style -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- En-tête du site : le logo et le menu -->
+  <header class="site-header">
+    <a href="#/" class="logo">Oshi</a>
+    <nav class="menu">
+      <a href="#/">Rechercher</a>
+      <a href="#/journal">Mon journal</a>
+    </nav>
+  </header>
+
+  <!-- Contenu principal : c'est ici que app.js affichera les différentes pages -->
+  <main id="app">
+    <section class="accueil">
+      <h1>Garde une trace de tout ce que tu regardes et lis.</h1>
+      <p>Recherche un animé ou un manga, note-le, et ajoute-le à ton journal.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    Données fournies par <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>
+  </footer>
+
+  <!-- On charge le JavaScript en dernier, une fois que la page est construite -->
+  <script src="app.js"></script>
+</body>
+</html>
