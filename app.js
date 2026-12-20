@@ -8,7 +8,9 @@
     2. Traductions (formats, statuts, genres)
     3. La recherche
     4. La fiche d'un animé ou d'un manga
-    5. La navigation entre les pages
+    5. La liste des épisodes (animé)
+    6. La liste des tomes et leurs couvertures (manga, via MangaDex)
+    7. La navigation entre les pages
 */
 
 
@@ -210,6 +212,8 @@ for (const bouton of formulaire.querySelectorAll('input[name="type"]')) {
 // On demande cette fois beaucoup plus d'informations, pour UN SEUL titre ($id).
 // - studios(isMain: true) : le studio principal (pour les animés)
 // - staff : les personnes qui ont travaillé dessus, avec leur rôle (pour trouver l'auteur d'un manga)
+// - nextAiringEpisode : le prochain épisode à sortir (utile pour une série en cours)
+// - streamingEpisodes : les titres d'épisodes connus (pas toujours complets)
 const REQUETE_FICHE = `
   query ($id: Int) {
     Media(id: $id) {
@@ -222,6 +226,8 @@ const REQUETE_FICHE = `
       format
       status
       episodes
+      nextAiringEpisode { episode }
+      streamingEpisodes { title }
       chapters
       volumes
       averageScore
@@ -339,9 +345,19 @@ function afficherFiche(media) {
   colonneDroite.appendChild(creer("p", "resume", nettoyerResume(media.description)));
   colonneDroite.appendChild(creer("p", "note-langue", "Résumé fourni en anglais par AniList."));
 
+  // La zone de la liste des épisodes ou des tomes, sous le résumé
+  const zoneListe = creer("section", "zone-liste");
+  colonneDroite.appendChild(zoneListe);
+
   corps.appendChild(colonneGauche);
   corps.appendChild(colonneDroite);
   page.appendChild(corps);
+
+  if (media.type === "ANIME") {
+    afficherEpisodes(zoneListe, media);
+  } else {
+    afficherTomes(zoneListe, media); // va chercher les couvertures chez MangaDex
+  }
 
   // Le titre de l'onglet du navigateur
   document.title = titreDe(media) + " — Oshi";
@@ -366,7 +382,285 @@ async function ouvrirFiche(id) {
 
 
 // ============================================================
-// 5. LA NAVIGATION ENTRE LES PAGES
+// 5. LA LISTE DES ÉPISODES (ANIMÉ)
+// ============================================================
+
+// Combien d'éléments on montre avant le bouton « Tout afficher »
+// (One Piece a plus de 1 000 épisodes : inutile de tout afficher d'un coup).
+const NOMBRE_AVANT_BOUTON = 48;
+
+// Ajoute à « zone » un titre de section, ex. « Épisodes (28) »
+function ajouterTitreSection(zone, texte) {
+  zone.appendChild(creer("h2", "", texte));
+}
+
+// Remplit « conteneur » (déjà placé dans la page) avec les éléments fabriqués
+// par « fabriquer(numero) », de 1 à « total ». Au-delà de NOMBRE_AVANT_BOUTON,
+// on ajoute juste après un bouton « Tout afficher » qui fabrique le reste.
+function remplirListe(conteneur, total, fabriquer) {
+  const premiers = Math.min(total, NOMBRE_AVANT_BOUTON);
+  for (let numero = 1; numero <= premiers; numero++) {
+    conteneur.appendChild(fabriquer(numero));
+  }
+
+  if (total > premiers) {
+    const bouton = creer("button", "bouton-plus", "Tout afficher (" + total + ")");
+    bouton.type = "button";
+    bouton.addEventListener("click", function () {
+      for (let numero = premiers + 1; numero <= total; numero++) {
+        conteneur.appendChild(fabriquer(numero));
+      }
+      bouton.remove(); // le bouton ne sert plus à rien
+    });
+    conteneur.after(bouton); // .after() place le bouton juste après la liste
+  }
+}
+
+function afficherEpisodes(zone, media) {
+  // AniList donne quelques titres d'épisodes, sous la forme « Episode 12 - Titre ».
+  // On les range dans un objet : titres[12] = "Titre".
+  const titres = {};
+  let plusGrandNumero = 0;
+  for (const episode of media.streamingEpisodes) {
+    const morceaux = episode.title.match(/^Episode (\d+)\s*-\s*(.+)$/i);
+    if (morceaux) {
+      const numero = Number(morceaux[1]);
+      titres[numero] = morceaux[2];
+      plusGrandNumero = Math.max(plusGrandNumero, numero);
+    }
+  }
+
+  // Le nombre d'épisodes :
+  // - s'il est connu (série terminée), on le prend ;
+  // - sinon (série en cours), c'est le numéro du prochain épisode moins 1 ;
+  // - sinon, le plus grand numéro trouvé dans les titres.
+  let total = media.episodes;
+  if (!total && media.nextAiringEpisode) total = media.nextAiringEpisode.episode - 1;
+  if (!total) total = plusGrandNumero;
+
+  if (!total) {
+    ajouterTitreSection(zone, "Épisodes");
+    zone.appendChild(creer("p", "message-petit", "Aucun épisode connu pour l'instant."));
+    return;
+  }
+
+  ajouterTitreSection(zone, "Épisodes (" + total + ")");
+  if (media.nextAiringEpisode) {
+    zone.appendChild(creer("p", "message-petit",
+      "Série en cours : l'épisode " + media.nextAiringEpisode.episode + " n'est pas encore sorti."));
+  }
+
+  const liste = creer("ol", "liste-episodes");
+  zone.appendChild(liste);
+  remplirListe(liste, total, function (numero) {
+    const ligne = creer("li");
+    ligne.appendChild(creer("span", "episode-numero", String(numero)));
+    // Si on ne connaît pas le titre, on écrit simplement « Épisode 12 »
+    ligne.appendChild(creer("span", "episode-titre", titres[numero] || "Épisode " + numero));
+    return ligne;
+  });
+}
+
+
+// ============================================================
+// 6. LA LISTE DES TOMES ET LEURS COUVERTURES (MANGA, VIA MANGADEX)
+// ============================================================
+// AniList ne donne qu'une image par manga. Les couvertures de chaque tome
+// viennent donc d'un deuxième site : MangaDex (gratuit, sans compte).
+// Étapes : 1) retrouver le manga chez MangaDex grâce à son numéro AniList,
+//          2) récupérer toutes ses couvertures, 3) en garder une par tome.
+
+const MANGADEX_API = "https://api.mangadex.org";
+const MANGADEX_IMAGES = "https://uploads.mangadex.org/covers";
+
+// L'édition choisie ("ja" = japonaise, "fr" = française) est gardée
+// dans le navigateur (localStorage) pour s'en souvenir à la prochaine visite.
+function editionChoisie() {
+  return localStorage.getItem("oshi-edition") || "ja";
+}
+
+// Un appel simple à MangaDex (une adresse → un objet JavaScript)
+async function appelerMangaDex(chemin) {
+  const reponse = await fetch(MANGADEX_API + chemin);
+  if (!reponse.ok) throw new Error("MangaDex a répondu avec le code " + reponse.status);
+  return reponse.json();
+}
+
+// 1) Retrouver le manga chez MangaDex.
+// On cherche par titre, puis on garde le résultat dont le lien AniList
+// (links.al) correspond exactement : pas de risque de confondre deux séries.
+async function trouverSurMangaDex(media) {
+  const titresAEssayer = [media.title.romaji, media.title.english].filter(Boolean);
+  for (const titre of titresAEssayer) {
+    // encodeURIComponent protège les espaces et caractères spéciaux dans l'adresse
+    const resultat = await appelerMangaDex("/manga?limit=20&title=" + encodeURIComponent(titre));
+    for (const manga of resultat.data) {
+      const liens = manga.attributes.links || {};
+      if (String(liens.al) === String(media.id)) return manga.id;
+    }
+  }
+  return null; // pas trouvé
+}
+
+// 2) Récupérer toutes les couvertures japonaises et françaises.
+// MangaDex en donne 100 au maximum par appel : on demande « la page suivante »
+// (offset) tant qu'il en reste.
+async function recupererCouvertures(idMangaDex) {
+  const couvertures = [];
+  let decalage = 0;
+  while (true) {
+    const resultat = await appelerMangaDex(
+      "/cover?manga[]=" + idMangaDex + "&locales[]=ja&locales[]=fr" +
+      "&limit=100&offset=" + decalage + "&order[volume]=asc"
+    );
+    couvertures.push(...resultat.data);
+    decalage += resultat.data.length;
+    if (decalage >= resultat.total || resultat.data.length === 0) break;
+  }
+  return couvertures;
+}
+
+// 3) Garder UNE couverture par tome et par langue.
+// Résultat : { ja: { 1: "adresse de l'image", 2: … }, fr: { 1: …, … } }
+// On ignore les volumes spéciaux comme « 5.1 » et les doublons.
+function rangerCouvertures(idMangaDex, couvertures) {
+  const parLangue = { ja: {}, fr: {} };
+  for (const couverture of couvertures) {
+    const infos = couverture.attributes;
+    if (!/^\d+$/.test(infos.volume || "")) continue; // pas un numéro de tome simple
+    const langue = parLangue[infos.locale];
+    const numero = Number(infos.volume);
+    if (langue && !langue[numero]) {
+      // « .256.jpg » : MangaDex fournit une version réduite (256 pixels de large), plus légère
+      langue[numero] = MANGADEX_IMAGES + "/" + idMangaDex + "/" + infos.fileName + ".256.jpg";
+    }
+  }
+  return parLangue;
+}
+
+async function afficherTomes(zone, media) {
+  ajouterTitreSection(zone, "Tomes");
+  const attente = creer("p", "message-petit", "Recherche des couvertures…");
+  zone.appendChild(attente);
+
+  let couvertures = null; // restera null si MangaDex ne répond pas
+  try {
+    const idMangaDex = await trouverSurMangaDex(media);
+    if (idMangaDex) {
+      couvertures = rangerCouvertures(idMangaDex, await recupererCouvertures(idMangaDex));
+    }
+  } catch (erreur) {
+    // MangaDex peut refuser la demande (protection anti-robots, panne…).
+    // Ce n'est pas grave : on affichera les tomes sans couverture.
+    console.warn("Couvertures MangaDex indisponibles :", erreur);
+  }
+
+  // Entre-temps, l'utilisateur a peut-être ouvert une autre fiche : on s'arrête.
+  if (!zone.isConnected) return;
+  attente.remove();
+
+  // Le nombre de tomes : le plus grand entre celui d'AniList et le dernier tome connu de MangaDex
+  const numerosMangaDex = couvertures ? Object.keys(couvertures.ja).concat(Object.keys(couvertures.fr)).map(Number) : [];
+  const total = Math.max(media.volumes || 0, ...numerosMangaDex, 0);
+
+  zone.querySelector("h2").textContent = total ? "Tomes (" + total + ")" : "Tomes";
+
+  if (!total) {
+    let texte = "Nombre de tomes inconnu";
+    // Si MangaDex n'a pas répondu, on le dit : ce n'est peut-être que temporaire
+    texte += couvertures ? "." : " : les couvertures n'ont pas pu être chargées depuis MangaDex.";
+    if (media.chapters) texte += " " + media.chapters + " chapitres parus.";
+    zone.appendChild(creer("p", "message-petit", texte));
+    return;
+  }
+
+  if (couvertures) {
+    // Le choix de l'édition, avec les mêmes « pilules » que la recherche
+    zone.appendChild(creerChoixEdition(function () {
+      dessinerTomes(grille, total, couvertures); // redessine quand on change d'édition
+    }));
+  } else {
+    zone.appendChild(creer("p", "message-petit", "Couvertures des tomes indisponibles : MangaDex n'a pas répondu, ou ne connaît pas ce manga."));
+  }
+
+  const grille = creer("div", "grille-tomes");
+  zone.appendChild(grille);
+  dessinerTomes(grille, total, couvertures);
+
+  if (couvertures) {
+    const credit = creer("p", "note-langue");
+    credit.append("Couvertures des tomes : ");
+    const lien = creer("a", "lien-discret", "MangaDex");
+    lien.href = "https://mangadex.org";
+    lien.target = "_blank";
+    lien.rel = "noopener";
+    credit.appendChild(lien);
+    zone.appendChild(credit);
+  }
+}
+
+// Fabrique les deux pilules « Édition japonaise / Édition française »
+function creerChoixEdition(quandOnChange) {
+  const choix = creer("div", "choix-type choix-edition");
+  for (const [valeur, texte] of [["ja", "Édition japonaise"], ["fr", "Édition française"]]) {
+    const etiquette = document.createElement("label");
+    const bouton = document.createElement("input");
+    bouton.type = "radio";
+    bouton.name = "edition";
+    bouton.value = valeur;
+    bouton.checked = (valeur === editionChoisie());
+    bouton.addEventListener("change", function () {
+      localStorage.setItem("oshi-edition", valeur); // on retient le choix
+      quandOnChange();
+    });
+    etiquette.appendChild(bouton);
+    etiquette.appendChild(creer("span", "", texte));
+    choix.appendChild(etiquette);
+  }
+  return choix;
+}
+
+// Dessine la grille des tomes dans l'édition choisie.
+// Si un tome n'a pas de couverture française, on montre la japonaise avec un badge « JP ».
+function dessinerTomes(grille, total, couvertures) {
+  grille.innerHTML = "";
+  // Le bouton « Tout afficher » éventuel d'un dessin précédent : on l'enlève
+  const ancienBouton = grille.nextElementSibling;
+  if (ancienBouton && ancienBouton.classList.contains("bouton-plus")) ancienBouton.remove();
+
+  const edition = editionChoisie();
+
+  remplirListe(grille, total, function (numero) {
+    const tome = creer("div", "tome");
+    let image = null;
+    let badge = "";
+    if (couvertures) {
+      image = couvertures[edition][numero];
+      if (!image && edition === "fr" && couvertures.ja[numero]) {
+        image = couvertures.ja[numero];
+        badge = "JP";
+      }
+    }
+
+    if (image) {
+      const img = document.createElement("img");
+      img.src = image;
+      img.alt = "Couverture du tome " + numero;
+      img.loading = "lazy";
+      tome.appendChild(img);
+    } else {
+      // Pas de couverture : un cadre vide avec le numéro
+      tome.appendChild(creer("div", "tome-vide", String(numero)));
+    }
+    if (badge) tome.appendChild(creer("span", "tome-badge", badge));
+    tome.appendChild(creer("p", "tome-numero", "Tome " + numero));
+    return tome;
+  });
+}
+
+
+// ============================================================
+// 7. LA NAVIGATION ENTRE LES PAGES
 // ============================================================
 // L'adresse après le « # » dit quelle page afficher :
 //   #/             → la recherche
