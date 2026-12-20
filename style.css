@@ -19,6 +19,13 @@
   /* Dégradé rose → violet, utilisé pour les boutons et quelques titres */
   --degrade: linear-gradient(120deg, var(--accent), var(--accent-2));
 
+  /* Couleurs des graphiques (vérifiées pour le daltonisme sur le fond sombre) */
+  --serie-anime: #f75f92;   /* animés : rose */
+  --serie-manga: #8f7dff;   /* mangas : violet */
+  --serie-unique: #00a888;  /* graphiques à une seule série : vert d'eau */
+  --grille: rgba(255, 255, 255, 0.07); /* lignes de graduation, très discrètes */
+  --axe: rgba(255, 255, 255, 0.2);     /* ligne du zéro */
+
   --police-titres: "Outfit", system-ui, sans-serif;
   --police-texte: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -89,6 +96,7 @@ a {
 }
 
 .logo {
+  flex-shrink: 0;           /* le logo ne se fait jamais écraser par le menu */
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -110,6 +118,7 @@ a {
 }
 
 .menu a {
+  white-space: nowrap;      /* « Mon journal » ne se coupe jamais en deux lignes */
   margin-left: 1.5rem;
   color: var(--texte-doux);
   font-weight: 600;
@@ -848,6 +857,345 @@ a.journal-nom:hover {
   margin-bottom: 0.8rem;
 }
 
+/* --- Page « Mes statistiques » --- */
+
+/* Les chiffres clés : des « tuiles » côte à côte */
+.tuiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.tuile {
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+}
+
+.tuile-large {
+  grid-column: span 2;
+}
+
+.tuile-etiquette {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--texte-doux);
+}
+
+.tuile-valeur {
+  margin: 0.2rem 0 0;
+  font-family: var(--police-titres);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tuile-detail {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--texte-doux);
+}
+
+/* Fine barre animés / mangas : 8 px, bouts arrondis, 2 px d'écart entre les parts */
+.barre-repartition {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 0.7rem;
+}
+
+.barre-repartition .part {
+  border-radius: 999px;
+  min-width: 8px;
+}
+
+/* Les cartes de graphiques, sur deux colonnes */
+.grille-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
+}
+
+.carte-stats {
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure);
+  border-radius: 14px;
+  padding: 1.1rem 1.2rem 1rem;
+  min-width: 0; /* évite qu'un contenu large fasse déborder la carte */
+}
+
+.carte-stats h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sous-titre {
+  margin: 0.15rem 0 0.8rem;
+  font-size: 0.82rem;
+  color: var(--texte-doux);
+}
+
+.legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: 0.8rem;
+  color: var(--texte-doux);
+  margin: 0.5rem 0 0.8rem;
+}
+
+.legende-element {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legende-carre {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* Graphique en colonnes */
+.zone-trace {
+  position: relative;
+  height: 170px;
+  margin: 1.4rem 0 0 1.8rem; /* place pour les nombres de l'axe à gauche */
+}
+
+.ligne-grille {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--grille);
+}
+
+.ligne-grille.base {
+  border-top-color: var(--axe);
+}
+
+.graduation {
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  top: -0.55em;
+  font-size: 0.72rem;
+  color: var(--texte-doux);
+  font-variant-numeric: tabular-nums;
+}
+
+.colonnes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+/* Chaque colonne occupe sa part de largeur ; c'est elle qu'on survole */
+.colonne {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: default;
+  border-radius: 4px;
+}
+
+.colonne:hover,
+.colonne:focus-visible {
+  background: rgba(255, 255, 255, 0.04); /* la colonne survolée s'éclaire un peu */
+  outline: none;
+}
+
+/* La pile : 24 px de large au maximum, morceaux séparés par 2 px */
+.pile {
+  position: relative;
+  width: min(24px, 70%);
+  display: flex;
+  flex-direction: column-reverse; /* le premier morceau en bas */
+  gap: 2px;
+}
+
+.morceau {
+  min-height: 2px;
+}
+
+/* Seul le haut de la pile est arrondi (4 px) ; la base reste carrée */
+.morceau:last-of-type {
+  border-radius: 4px 4px 0 0;
+}
+
+.valeur-colonne {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--texte);
+}
+
+.axe-categories {
+  display: flex;
+  margin: 0.4rem 0 0 1.8rem;
+}
+
+.axe-categories span {
+  flex: 1;
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--texte-doux);
+}
+
+/* Barres horizontales (genres) */
+.barres {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.barre-ligne {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.2rem 0.3rem;
+  border-radius: 6px;
+}
+
+.barre-ligne:hover,
+.barre-ligne:focus-visible {
+  background: rgba(255, 255, 255, 0.04);
+  outline: none;
+}
+
+.barre-nom {
+  font-size: 0.85rem;
+  text-align: right;
+  color: var(--texte-doux);
+}
+
+.barre-piste {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-right: 2.2rem; /* place pour le nombre au bout de la plus longue barre */
+}
+
+/* 14 px d'épaisseur, bout arrondi à droite, base carrée.
+   (Nom « barre-genre » : « .barre » est déjà pris par la barre de recherche.) */
+.barre-genre {
+  flex-shrink: 0;         /* la barre garde sa longueur, même à côté de « 10 » */
+  height: 14px;
+  background: var(--serie-unique);
+  border-radius: 0 4px 4px 0;
+}
+
+.barre-valeur {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Le tableau repliable « Voir les données » */
+.donnees {
+  margin-top: 0.9rem;
+  font-size: 0.82rem;
+}
+
+.donnees summary {
+  cursor: pointer;
+  color: var(--texte-doux);
+}
+
+.donnees table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+
+.donnees th,
+.donnees td {
+  text-align: left;
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--bordure-douce);
+}
+
+.donnees td + td,
+.donnees th + th {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* L'infobulle qui suit la souris */
+.infobulle {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none; /* ne gêne pas la souris */
+  background: #222842;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.8rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.infobulle-titre {
+  margin: 0 0 0.25rem;
+  color: var(--texte-doux);
+}
+
+.infobulle-ligne {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.infobulle-trait {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.infobulle-nom {
+  color: var(--texte-doux);
+}
+
+/* Les mieux notés */
+.liste-top {
+  list-style: none;
+  padding: 0;
+  margin: 0.8rem 0 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.top-lien {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.top-lien img {
+  width: 40px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--bordure);
+}
+
+.top-texte {
+  display: flex;
+  flex-direction: column;
+}
+
+.top-texte .journal-type {
+  margin-left: 0.5rem;
+}
+
+.top-lien:hover .journal-nom {
+  color: var(--accent);
+}
+
 /* --- Liste des épisodes et des tomes --- */
 .zone-liste {
   margin-top: 2.5rem;
@@ -1044,6 +1392,19 @@ a.journal-nom:hover {
   .journal-ligne .journal-actions {
     grid-column: 3;
   }
+  /* Statistiques sur téléphone : tuiles sur deux colonnes */
+  .tuiles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tuile-valeur {
+    font-size: 1.6rem;
+  }
+  .grille-stats {
+    grid-template-columns: 1fr;
+  }
+  .barre-ligne {
+    grid-template-columns: 6rem 1fr;
+  }
   .accueil h1 {
     font-size: 1.9rem;
   }
@@ -1051,8 +1412,23 @@ a.journal-nom:hover {
 
 /* --- Très petits écrans : on garde seulement la pastille 推し du logo,
        pour que les trois liens du menu tiennent sur une ligne --- */
-@media (max-width: 380px) {
+/* Très petits téléphones : on garde seulement le kanji du logo
+   et on resserre le menu, pour qu'il tienne sur une seule ligne. */
+@media (max-width: 430px) {
   .logo-texte {
     display: none;
+  }
+  .menu a {
+    margin-left: 0.6rem;
+    letter-spacing: 0.03em;
+  }
+}
+
+/* Les plus petits écrans (320 px) : texte du menu un peu plus petit */
+@media (max-width: 340px) {
+  .menu a {
+    margin-left: 0.5rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.02em;
   }
 }

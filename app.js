@@ -13,7 +13,8 @@
     7. Le journal : noter et enregistrer dans le navigateur
     8. La page « Mon journal » : liste, modification, suppression, export, import
     9. La liste « À voir / À lire »
-   10. La navigation entre les pages
+   10. Les statistiques du journal
+   11. La navigation entre les pages
 */
 
 
@@ -1008,7 +1009,12 @@ function afficherPageJournal() {
     " · " + nbAnimes + " animé" + (nbAnimes > 1 ? "s" : "") +
     " · " + (toutes.length - nbAnimes) + " manga" + (toutes.length - nbAnimes > 1 ? "s" : "")));
   entete.appendChild(blocTitre);
-  entete.appendChild(creerBoutonsSauvegarde());
+  const boutonsEntete = creerBoutonsSauvegarde();
+  // Lien vers la page des statistiques (partie 10), placé avant Exporter / Importer
+  const lienStats = creer("a", "bouton-texte", "Statistiques");
+  lienStats.href = "#/statistiques";
+  boutonsEntete.prepend(lienStats);
+  entete.appendChild(boutonsEntete);
   page.appendChild(entete);
 
   // Message affiché après un import ou une suppression
@@ -1507,7 +1513,419 @@ function afficherPageListe() {
 
 
 // ============================================================
-// 10. LA NAVIGATION ENTRE LES PAGES
+// 10. LES STATISTIQUES DU JOURNAL
+// ============================================================
+// Tout est calculé à partir de ton journal (partie 7). Seuls les genres
+// demandent un appel à AniList, car le journal ne les garde pas.
+//
+// Les graphiques sont faits en simple HTML + CSS : chaque barre est un <div>
+// dont la hauteur (ou la largeur) est un pourcentage de la plus grande valeur.
+// Couleurs (définies dans style.css) : rose = animés, violet = mangas,
+// vert d'eau = les graphiques à une seule série (notes, genres).
+
+const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin",
+  "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+// « 1 entrée », « 2 entrées » : accorde un mot avec un nombre
+function accorder(nombre, singulier, pluriel) {
+  return nombre + " " + (nombre > 1 ? pluriel : singulier);
+}
+
+// Choisit une jolie valeur maximale pour l'axe et l'écart entre les graduations.
+// Ex. : pour un maximum de 7 → axe de 0 à 8, graduations tous les 2.
+function grillePourMaximum(maximum) {
+  if (maximum <= 0) return { haut: 1, pas: 1 };
+  const brut = maximum / 3;                              // environ 3 graduations
+  const puissance = Math.pow(10, Math.floor(Math.log10(brut)));
+  const pas = Math.max(1, [1, 2, 5, 10].map(m => m * puissance).find(p => p >= brut));
+  return { haut: Math.ceil(maximum / pas) * pas, pas: pas };
+}
+
+// --- L'infobulle (une seule pour toute la page) ------------------------------
+// Elle apparaît au survol ou quand on arrive sur une barre avec la touche Tab.
+// « lignes » : [{ valeur: "3", nom: "Animés", couleur: "var(--serie-anime)" }, …]
+let infobulle = null;
+
+function montrerInfobulle(element, titre, lignes, evenement) {
+  if (!infobulle) {
+    infobulle = creer("div", "infobulle");
+    infobulle.setAttribute("role", "tooltip");
+    document.body.appendChild(infobulle);
+  }
+  infobulle.innerHTML = "";
+  infobulle.appendChild(creer("p", "infobulle-titre", titre));
+  for (const ligne of lignes) {
+    const rangee = creer("p", "infobulle-ligne");
+    if (ligne.couleur) {
+      const trait = creer("span", "infobulle-trait"); // petit trait de la couleur de la série
+      trait.style.background = ligne.couleur;
+      rangee.appendChild(trait);
+    }
+    rangee.appendChild(creer("strong", "", ligne.valeur)); // la valeur d'abord, en gras
+    rangee.appendChild(creer("span", "infobulle-nom", ligne.nom));
+    infobulle.appendChild(rangee);
+  }
+  infobulle.hidden = false;
+
+  // Position : près de la souris, ou au-dessus de la barre si on navigue au clavier
+  const cadre = element.getBoundingClientRect();
+  let x = evenement && evenement.clientX !== undefined ? evenement.clientX : cadre.left + cadre.width / 2;
+  let y = evenement && evenement.clientY !== undefined ? evenement.clientY : cadre.top;
+  const largeur = infobulle.offsetWidth;
+  x = Math.min(Math.max(8, x - largeur / 2), window.innerWidth - largeur - 8); // reste dans l'écran
+  infobulle.style.left = x + "px";
+  infobulle.style.top = Math.max(8, y - infobulle.offsetHeight - 12) + "px";
+}
+
+function cacherInfobulle() {
+  if (infobulle) infobulle.hidden = true;
+}
+
+// Branche l'infobulle sur un élément (souris ET clavier)
+function brancherInfobulle(element, titre, lignes) {
+  element.tabIndex = 0;
+  element.setAttribute("aria-label", titre + " : " + lignes.map(l => l.valeur + " " + l.nom).join(", "));
+  element.addEventListener("pointermove", e => montrerInfobulle(element, titre, lignes, e));
+  element.addEventListener("pointerleave", cacherInfobulle);
+  element.addEventListener("focus", () => montrerInfobulle(element, titre, lignes));
+  element.addEventListener("blur", cacherInfobulle);
+}
+
+// --- Le tableau « Voir les données » sous chaque graphique -------------------
+// <details> est un bloc repliable natif du navigateur : rien à programmer pour l'ouvrir.
+function creerTableauDonnees(entetes, rangees) {
+  const details = creer("details", "donnees");
+  details.appendChild(creer("summary", "", "Voir les données"));
+  const tableau = document.createElement("table");
+  const ligneEntete = document.createElement("tr");
+  for (const entete of entetes) ligneEntete.appendChild(creer("th", "", entete));
+  tableau.appendChild(ligneEntete);
+  for (const rangee of rangees) {
+    const ligne = document.createElement("tr");
+    for (const cellule of rangee) ligne.appendChild(creer("td", "", String(cellule)));
+    tableau.appendChild(ligne);
+  }
+  details.appendChild(tableau);
+  return details;
+}
+
+// --- Graphique en colonnes (une ou plusieurs séries empilées) ----------------
+// categories : les étiquettes sous les colonnes, ex. ["½", "1", …]
+// series     : [{ nom, couleur, valeurs: [nombre par catégorie] }]
+// titres     : le titre complet de chaque colonne pour l'infobulle (facultatif)
+function creerColonnes(categories, series, titres) {
+  const totaux = categories.map((_, i) => series.reduce((somme, serie) => somme + serie.valeurs[i], 0));
+  const { haut, pas } = grillePourMaximum(Math.max(...totaux));
+  const plusHaute = totaux.indexOf(Math.max(...totaux));
+
+  const graphique = creer("div", "graphique-colonnes");
+  const zone = creer("div", "zone-trace");
+
+  // Les lignes de graduation horizontales, avec leur nombre à gauche
+  for (let valeur = 0; valeur <= haut; valeur += pas) {
+    const ligne = creer("div", valeur === 0 ? "ligne-grille base" : "ligne-grille");
+    ligne.style.bottom = (valeur / haut * 100) + "%";
+    ligne.appendChild(creer("span", "graduation", String(valeur)));
+    zone.appendChild(ligne);
+  }
+
+  const colonnes = creer("div", "colonnes");
+  categories.forEach(function (categorie, i) {
+    const colonne = creer("div", "colonne");
+    const pile = creer("div", "pile");
+    pile.style.height = (totaux[i] / haut * 100) + "%";
+    // Les morceaux de la pile, de bas en haut (proportionnels à chaque série)
+    for (const serie of series) {
+      if (!serie.valeurs[i]) continue;
+      const morceau = creer("div", "morceau");
+      morceau.style.flexGrow = serie.valeurs[i];
+      morceau.style.background = serie.couleur;
+      pile.appendChild(morceau);
+    }
+    // On n'écrit le nombre qu'au-dessus de la colonne la plus haute (les autres : infobulle et tableau)
+    if (i === plusHaute && totaux[i] > 0) pile.appendChild(creer("span", "valeur-colonne", String(totaux[i])));
+    colonne.appendChild(pile);
+
+    const titre = titres ? titres[i] : categorie;
+    const lignes = series.map(serie => ({ valeur: String(serie.valeurs[i]), nom: serie.nom, couleur: series.length > 1 ? serie.couleur : null }));
+    brancherInfobulle(colonne, titre, lignes);
+    colonnes.appendChild(colonne);
+  });
+  zone.appendChild(colonnes);
+  graphique.appendChild(zone);
+
+  // Les étiquettes sous les colonnes
+  const axe = creer("div", "axe-categories");
+  for (const categorie of categories) axe.appendChild(creer("span", "", categorie));
+  graphique.appendChild(axe);
+  return graphique;
+}
+
+// La légende (seulement quand il y a plusieurs séries) : un carré de couleur + le nom
+function creerLegende(series) {
+  const legende = creer("div", "legende");
+  for (const serie of series) {
+    const element = creer("span", "legende-element");
+    const carre = creer("span", "legende-carre");
+    carre.style.background = serie.couleur;
+    element.appendChild(carre);
+    element.append(serie.nom);
+    legende.appendChild(element);
+  }
+  return legende;
+}
+
+// Une « carte » de graphique : titre, sous-titre, contenu
+function creerCarteStats(titre, sousTitre) {
+  const carte = creer("section", "carte-stats");
+  carte.appendChild(creer("h2", "", titre));
+  if (sousTitre) carte.appendChild(creer("p", "sous-titre", sousTitre));
+  return carte;
+}
+
+// --- La page ------------------------------------------------------------------
+function afficherPageStats() {
+  const page = document.getElementById("page-stats");
+  page.innerHTML = "";
+  cacherInfobulle();
+
+  const entrees = lireJournal();
+
+  const entete = creer("div", "journal-entete");
+  const blocTitre = creer("div");
+  blocTitre.appendChild(creer("h1", "journal-titre", "Mes statistiques"));
+  blocTitre.appendChild(creer("p", "journal-stats", "Calculées sur tout ton journal"));
+  entete.appendChild(blocTitre);
+  const retour = creer("a", "bouton-texte", "← Mon journal");
+  retour.href = "#/journal";
+  entete.appendChild(retour);
+  page.appendChild(entete);
+
+  if (entrees.length === 0) {
+    const vide = creer("div", "journal-vide");
+    vide.appendChild(creer("p", "", "Pas encore de statistiques : note un premier titre pour commencer ton journal."));
+    const lien = creer("a", "bouton-principal", "Rechercher un titre");
+    lien.href = "#/";
+    vide.appendChild(lien);
+    page.appendChild(vide);
+    return;
+  }
+
+  // ---- 1) Les chiffres clés
+  const notees = entrees.filter(e => e.note);
+  const titresDifferents = new Set(entrees.map(e => e.mediaId)).size;
+  const anneeEnCours = String(new Date().getFullYear());
+  const cetteAnnee = entrees.filter(e => e.date.startsWith(anneeEnCours)).length;
+  const moyenne = notees.length ? notees.reduce((somme, e) => somme + e.note, 0) / notees.length : null;
+  const nbAnimes = entrees.filter(e => e.type === "ANIME").length;
+  const nbMangas = entrees.length - nbAnimes;
+
+  const tuiles = creer("div", "tuiles");
+  const ajouterTuile = function (etiquette, valeur, detail) {
+    const tuile = creer("div", "tuile");
+    tuile.appendChild(creer("p", "tuile-etiquette", etiquette));
+    tuile.appendChild(creer("p", "tuile-valeur", valeur));
+    if (detail) tuile.appendChild(detail);
+    tuiles.appendChild(tuile);
+    return tuile;
+  };
+  ajouterTuile("Entrées", String(entrees.length));
+  ajouterTuile("Titres différents", String(titresDifferents));
+  ajouterTuile("Note moyenne", moyenne ? noteEnChiffres(Math.round(moyenne * 10) / 10) + " / 5" : "—",
+    creer("p", "tuile-detail", accorder(notees.length, "entrée notée", "entrées notées")));
+  ajouterTuile("En " + anneeEnCours, String(cetteAnnee),
+    creer("p", "tuile-detail", cetteAnnee > 1 ? "entrées cette année" : "entrée cette année"));
+
+  // Tuile animés / mangas : une fine barre en deux parties + la légende chiffrée
+  const repartition = creer("div", "barre-repartition");
+  for (const [nombre, couleur, nom] of [[nbAnimes, "var(--serie-anime)", "Animés"], [nbMangas, "var(--serie-manga)", "Mangas"]]) {
+    if (!nombre) continue;
+    const part = creer("span", "part");
+    part.style.flexGrow = nombre;
+    part.style.background = couleur;
+    part.title = nom + " : " + nombre;
+    repartition.appendChild(part);
+  }
+  const detailRepartition = creer("div");
+  detailRepartition.appendChild(repartition);
+  const legendeRepartition = creerLegende([
+    { nom: "Animés " + nbAnimes, couleur: "var(--serie-anime)" },
+    { nom: "Mangas " + nbMangas, couleur: "var(--serie-manga)" },
+  ]);
+  detailRepartition.appendChild(legendeRepartition);
+  ajouterTuile("Animés / mangas", Math.round(nbAnimes / entrees.length * 100) + " % d'animés", detailRepartition)
+    .classList.add("tuile-large");
+  page.appendChild(tuiles);
+
+  const grille = creer("div", "grille-stats");
+  page.appendChild(grille);
+
+  // ---- 2) Répartition des notes (de ½ à 5)
+  const carteNotes = creerCarteStats("Répartition de tes notes",
+    notees.length ? "Combien de fois tu as donné chaque note" : null);
+  if (notees.length) {
+    const valeursNotes = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+    const etiquettes = valeursNotes.map(n => n === 0.5 ? "½" : Math.floor(n) + (n % 1 ? "½" : ""));
+    const comptes = valeursNotes.map(n => notees.filter(e => e.note === n).length);
+    carteNotes.appendChild(creerColonnes(etiquettes,
+      [{ nom: "entrées", couleur: "var(--serie-unique)", valeurs: comptes }],
+      valeursNotes.map(n => noteEnChiffres(n) + " / 5")));
+    carteNotes.appendChild(creerTableauDonnees(["Note", "Entrées"],
+      valeursNotes.map((n, i) => [noteEnChiffres(n) + " / 5", comptes[i]])));
+  } else {
+    carteNotes.appendChild(creer("p", "message-petit", "Aucune entrée notée pour l'instant."));
+  }
+  grille.appendChild(carteNotes);
+
+  // ---- 3) Activité des 12 derniers mois, animés et mangas empilés
+  const carteActivite = creerCarteStats("Activité sur 12 mois", "Entrées ajoutées à ton journal, par mois");
+  const aujourdhui = new Date();
+  const mois = [];
+  for (let decalage = 11; decalage >= 0; decalage--) {
+    const date = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth() - decalage, 1);
+    mois.push({ cle: date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0"),
+                nom: NOMS_MOIS[date.getMonth()], annee: date.getFullYear() });
+  }
+  const parMois = type => mois.map(m => entrees.filter(e => e.type === type && e.date.startsWith(m.cle)).length);
+  const seriesActivite = [
+    { nom: "Animés", couleur: "var(--serie-anime)", valeurs: parMois("ANIME") },
+    { nom: "Mangas", couleur: "var(--serie-manga)", valeurs: parMois("MANGA") },
+  ];
+  carteActivite.appendChild(creerLegende(seriesActivite));
+  carteActivite.appendChild(creerColonnes(
+    mois.map(m => m.nom.slice(0, 1).toUpperCase()),          // J, F, M… sous les colonnes
+    seriesActivite,
+    mois.map(m => m.nom.charAt(0).toUpperCase() + m.nom.slice(1) + " " + m.annee)));
+  carteActivite.appendChild(creerTableauDonnees(["Mois", "Animés", "Mangas"],
+    mois.map((m, i) => [m.nom + " " + m.annee, seriesActivite[0].valeurs[i], seriesActivite[1].valeurs[i]])));
+  grille.appendChild(carteActivite);
+
+  // ---- 4) Genres préférés (chargés depuis AniList)
+  const carteGenres = creerCarteStats("Tes genres préférés", "Nombre de titres différents de ton journal, par genre");
+  const attente = creer("p", "message-petit", "Chargement des genres…");
+  carteGenres.appendChild(attente);
+  grille.appendChild(carteGenres);
+  afficherGenres(carteGenres, attente, entrees);
+
+  // ---- 5) Les mieux notés (la meilleure note de chaque titre)
+  const carteTop = creerCarteStats("Tes mieux notés");
+  const meilleures = new Map(); // mediaId → l'entrée avec la meilleure note
+  for (const entree of notees) {
+    const actuelle = meilleures.get(entree.mediaId);
+    if (!actuelle || entree.note > actuelle.note || (entree.note === actuelle.note && entree.date > actuelle.date)) {
+      meilleures.set(entree.mediaId, entree);
+    }
+  }
+  const top = [...meilleures.values()]
+    .sort((a, b) => b.note - a.note || b.date.localeCompare(a.date))
+    .slice(0, 5);
+  if (top.length) {
+    const liste = creer("ol", "liste-top");
+    for (const entree of top) {
+      const ligne = creer("li");
+      const lien = creer("a", "top-lien");
+      lien.href = "#/" + entree.type.toLowerCase() + "/" + entree.mediaId;
+      if (entree.couverture) {
+        const image = document.createElement("img");
+        image.src = entree.couverture;
+        image.alt = "";
+        image.loading = "lazy";
+        lien.appendChild(image);
+      }
+      const texte = creer("span", "top-texte");
+      const nom = creer("span", "journal-nom", entree.titre);
+      // Le type, pour distinguer l'animé et le manga d'une même série
+      nom.appendChild(creer("span", "journal-type", entree.type === "ANIME" ? "Animé" : "Manga"));
+      texte.appendChild(nom);
+      texte.appendChild(creer("span", "historique-etoiles", etoilesEnTexte(entree.note)));
+      lien.appendChild(texte);
+      ligne.appendChild(lien);
+      liste.appendChild(ligne);
+    }
+    carteTop.appendChild(liste);
+  } else {
+    carteTop.appendChild(creer("p", "message-petit", "Note un titre pour le voir apparaître ici."));
+  }
+  grille.appendChild(carteTop);
+}
+
+// Les genres : on demande à AniList les genres de chaque titre du journal
+// (50 titres maximum par requête), puis on compte.
+const REQUETE_GENRES = `
+  query ($ids: [Int]) {
+    Page(perPage: 50) {
+      media(id_in: $ids) { id genres }
+    }
+  }
+`;
+
+async function afficherGenres(carte, attente, entrees) {
+  const ids = [...new Set(entrees.map(e => e.mediaId))];
+  const genresParTitre = new Map();
+  try {
+    for (let debut = 0; debut < ids.length; debut += 50) {
+      const donnees = await appelerAniList(REQUETE_GENRES, { ids: ids.slice(debut, debut + 50) });
+      for (const media of donnees.Page.media) genresParTitre.set(media.id, media.genres);
+    }
+  } catch (erreur) {
+    console.warn("Genres indisponibles :", erreur);
+    if (carte.isConnected) attente.textContent = "Impossible de charger les genres depuis AniList pour l'instant.";
+    return;
+  }
+  if (!carte.isConnected) return; // on a quitté la page entre-temps
+  attente.remove();
+
+  // Pour chaque genre : combien de titres différents, et leur note moyenne
+  const parGenre = new Map(); // genre → { titres: Set, notes: [] }
+  for (const id of ids) {
+    for (const genre of genresParTitre.get(id) || []) {
+      if (!parGenre.has(genre)) parGenre.set(genre, { titres: new Set(), notes: [] });
+      parGenre.get(genre).titres.add(id);
+    }
+  }
+  for (const entree of entrees) {
+    if (!entree.note) continue;
+    for (const genre of genresParTitre.get(entree.mediaId) || []) parGenre.get(genre).notes.push(entree.note);
+  }
+  const classement = [...parGenre.entries()]
+    .map(([genre, infos]) => ({
+      nom: traduire(GENRES, genre),
+      titres: infos.titres.size,
+      moyenne: infos.notes.length ? infos.notes.reduce((a, b) => a + b, 0) / infos.notes.length : null,
+    }))
+    .sort((a, b) => b.titres - a.titres || (b.moyenne || 0) - (a.moyenne || 0))
+    .slice(0, 8);
+
+  if (classement.length === 0) {
+    carte.appendChild(creer("p", "message-petit", "AniList ne donne pas de genre pour ces titres."));
+    return;
+  }
+
+  // Barres horizontales, de la plus longue à la plus courte, nombre au bout de chaque barre
+  const maximum = classement[0].titres;
+  const liste = creer("div", "barres");
+  for (const genre of classement) {
+    const ligne = creer("div", "barre-ligne");
+    ligne.appendChild(creer("span", "barre-nom", genre.nom));
+    const piste = creer("span", "barre-piste");
+    const barre = creer("span", "barre-genre");
+    barre.style.width = (genre.titres / maximum * 100) + "%";
+    piste.appendChild(barre);
+    piste.appendChild(creer("span", "barre-valeur", String(genre.titres)));
+    ligne.appendChild(piste);
+    const lignesInfobulle = [{ valeur: String(genre.titres), nom: genre.titres > 1 ? "titres" : "titre" }];
+    if (genre.moyenne) lignesInfobulle.push({ valeur: noteEnChiffres(Math.round(genre.moyenne * 10) / 10) + " / 5", nom: "note moyenne" });
+    brancherInfobulle(ligne, genre.nom, lignesInfobulle);
+    liste.appendChild(ligne);
+  }
+  carte.appendChild(liste);
+  carte.appendChild(creerTableauDonnees(["Genre", "Titres", "Note moyenne"],
+    classement.map(g => [g.nom, g.titres, g.moyenne ? noteEnChiffres(Math.round(g.moyenne * 10) / 10) : "—"])));
+}
+
+
+// ============================================================
+// 11. LA NAVIGATION ENTRE LES PAGES
 // ============================================================
 // L'adresse après le « # » dit quelle page afficher :
 //   #/             → la recherche
@@ -1515,6 +1933,7 @@ function afficherPageListe() {
 //   #/manga/123    → la fiche du manga n°123
 //   #/journal      → le journal
 //   #/liste        → la liste « À voir / À lire »
+//   #/statistiques → les statistiques du journal
 // Avantages : les boutons Précédent/Suivant du navigateur marchent,
 // et on peut copier l'adresse d'une fiche pour la partager.
 
@@ -1523,6 +1942,7 @@ const pages = {
   fiche: document.getElementById("page-fiche"),
   journal: document.getElementById("page-journal"),
   liste: document.getElementById("page-liste"),
+  stats: document.getElementById("page-stats"),
 };
 
 // Montre une page et cache les autres
@@ -1550,6 +1970,10 @@ function naviguer() {
     montrerPage("liste");
     afficherPageListe(); // on redessine : la liste a pu changer
     document.title = "À voir / À lire — Oshi";
+  } else if (adresse === "#/statistiques") {
+    montrerPage("stats");
+    afficherPageStats();
+    document.title = "Mes statistiques — Oshi";
   } else {
     // Toute autre adresse : la recherche. Les résultats précédents sont
     // toujours là, puisque la page était seulement cachée.
