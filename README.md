@@ -2,7 +2,7 @@
 
 Un journal d'animés et de mangas façon Letterboxd : recherche un titre, ouvre sa fiche, note-le et garde une trace de tout ce que tu regardes et lis.
 
-**Site en ligne :** https://stacy11177.github.io/oshi/ (une fois GitHub Pages activé)
+**Site en ligne :** https://stacy11177.github.io/Oshi/ (une fois GitHub Pages activé)
 
 ## Fonctionnalités
 
