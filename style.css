@@ -2680,3 +2680,379 @@ a.episode-action {
     font-size: 1.25rem;
   }
 }
+
+/* --- Page « Amis » --- */
+.carte-amis {
+  margin: 1.2rem 0;
+  padding: 1.2rem 1.3rem;
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure);
+  border-radius: 16px;
+}
+
+.carte-amis h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.15rem;
+}
+
+.carte-amis .message-petit {
+  margin: 0 0 0.8rem;
+}
+
+.profil-ligne {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.profil-ligne > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.profil-ligne .message-petit {
+  margin: 0;
+}
+
+.profil-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1rem 0 0.6rem;
+}
+
+.formulaire-pseudo {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.formulaire-pseudo .champ-filtre {
+  flex: 1;
+  min-width: 12rem;
+}
+
+/* Le rond avec l'initiale du pseudo */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--police-titres);
+  font-weight: 800;
+  font-size: 1.1rem;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.amis-vide {
+  margin: 2rem 0;
+  text-align: center;
+}
+
+/* Le classement */
+.classement {
+  margin-top: 2rem;
+}
+
+.choix-critere {
+  display: flex;
+  flex-wrap: wrap;       /* sur un petit écran, les critères passent à la ligne */
+  border-radius: 20px;
+  margin: 0.2rem 0 1rem;
+}
+
+.choix-critere label {
+  position: relative;    /* garde le bouton invisible à l'intérieur de sa pilule */
+}
+
+.choix-critere span {
+  white-space: nowrap;
+}
+
+.classement-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.classement-ligne {
+  display: grid;
+  grid-template-columns: 2.2rem auto minmax(5rem, 9rem) 1fr auto;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure-douce);
+}
+
+.classement-ligne.moi {
+  border-color: var(--accent);
+  background: rgba(255, 107, 154, 0.08);
+}
+
+.classement-ligne .avatar {
+  width: 2.1rem;
+  height: 2.1rem;
+  font-size: 0.9rem;
+}
+
+.classement-rang {
+  text-align: center;
+  font-family: var(--police-titres);
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--texte-doux);
+}
+
+.classement-nom {
+  font-weight: 700;
+  color: var(--texte);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.classement-nom:hover {
+  color: var(--accent);
+}
+
+.classement-barre {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.classement-remplie {
+  display: block;
+  height: 100%;
+  min-width: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2, #8f7dff));
+}
+
+.classement-valeur {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* La liste des amis */
+.titre-section-amis {
+  margin: 2.2rem 0 0.8rem;
+  font-size: 1.35rem;
+}
+
+.liste-amis {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.ami {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.8rem 1rem;
+  border-radius: 14px;
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure-douce);
+}
+
+.ami-texte {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ami-details {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+/* L'invitation (ouvrir le lien d'un ami) */
+.invitation {
+  max-width: 34rem;
+  margin: 3rem auto;
+  text-align: center;
+}
+
+.invitation .avatar {
+  width: 4.2rem;
+  height: 4.2rem;
+  font-size: 1.8rem;
+  margin-bottom: 0.8rem;
+}
+
+.invitation h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+
+/* La comparaison avec un ami */
+.comparaison-entete {
+  margin: 1rem 0 1.5rem;
+  padding: 1.6rem 1.2rem;
+  text-align: center;
+  border-radius: 20px;
+  background:
+    radial-gradient(400px 180px at 50% 0%, rgba(255, 107, 154, 0.16), transparent 70%),
+    rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure);
+}
+
+.duo {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.duo .avatar {
+  width: 3.4rem;
+  height: 3.4rem;
+  font-size: 1.4rem;
+}
+
+.duo-coeur {
+  color: var(--accent);
+  font-size: 1.4rem;
+}
+
+.comparaison-entete .journal-titre {
+  margin: 0.6rem 0 0;
+}
+
+.compatibilite {
+  margin: 0.4rem 0 0.2rem;
+  font-family: var(--police-titres);
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2, #8f7dff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.comparaison-entete .message-petit {
+  margin: 0.25rem 0 0;
+}
+
+.bloc-commun {
+  margin-top: 2rem;
+}
+
+.commun-legende,
+.commun {
+  display: grid;
+  grid-template-columns: 1fr 4.2rem 4.2rem;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.commun-legende {
+  margin: 0.8rem 0 0.3rem;
+  padding: 0 0.8rem;
+  color: var(--texte-doux);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.commun-legende span:not(:first-child) {
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liste-commun {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.commun {
+  padding: 0.4rem 0.8rem 0.4rem 0.4rem;
+  border-radius: 12px;
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure-douce);
+}
+
+.commun-lien {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  color: var(--texte);
+  text-decoration: none;
+}
+
+.commun-lien:hover .commun-titre {
+  color: var(--accent);
+}
+
+.commun-lien img {
+  width: 2.4rem;
+  height: 3.4rem;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: var(--fond-carte);
+}
+
+.commun-titre {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commun-note {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.commun-note.autre {
+  color: var(--accent-2, #8f7dff);
+}
+
+@media (max-width: 560px) {
+  .classement-ligne {
+    grid-template-columns: 1.8rem auto 1fr auto;
+    gap: 0.6rem;
+  }
+  .classement-barre {
+    display: none;
+  }
+  .ami {
+    flex-wrap: wrap;
+  }
+  .ami-texte {
+    flex-basis: calc(100% - 3.6rem);
+  }
+  .ami .bouton-liste {
+    margin-left: 3.5rem;
+  }
+  .choix-critere span {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+  }
+}

@@ -14,7 +14,8 @@
     8. La page « Mon journal » : liste, modification, suppression, export, import
     9. La liste « À voir / À lire »
    10. Les statistiques du journal
-   11. La navigation entre les pages
+   11. Les amis : profil à partager, comparaison, classement
+   12. La navigation entre les pages
 */
 
 
@@ -2655,10 +2656,11 @@ function creerBoutonsSauvegarde() {
 
 function exporterJournal() {
   // JSON.stringify(…, null, 2) : texte bien indenté, lisible par un humain
-  // La sauvegarde contient le journal, la liste « À voir / À lire » et les épisodes vus
+  // La sauvegarde contient le journal, la liste « À voir / À lire », les épisodes vus, ton profil et tes amis
   const texte = JSON.stringify({
-    application: "Oshi", version: 3,
+    application: "Oshi", version: 4,
     entrees: lireJournal(), aVoir: lireListe(), episodesVus: lireEpisodesVus(),
+    profil: lireProfil(), amis: lireAmis(),
   }, null, 2);
   // Un « Blob » est un fichier fabriqué en mémoire ; on crée un lien vers lui et on « clique » dessus
   const fichier = new Blob([texte], { type: "application/json" });
@@ -2750,6 +2752,25 @@ async function importerJournal(fichier) {
       tous[cle] = [...new Set([...(tous[cle] || []), ...valables])].sort((a, b) => a - b);
     }
     localStorage.setItem(CLE_EPISODES, JSON.stringify(tous));
+  }
+
+  // Le profil et les amis (sauvegardes version 4)
+  if (donnees && donnees.profil && !lireProfil()) {
+    const pseudo = pseudoValide(donnees.profil.pseudo);
+    if (pseudo && typeof donnees.profil.id === "string" && /^[a-z0-9]{4,30}$/.test(donnees.profil.id)) {
+      localStorage.setItem(CLE_PROFIL, JSON.stringify({ id: donnees.profil.id, pseudo: pseudo }));
+    }
+  }
+  if (donnees && Array.isArray(donnees.amis)) {
+    const amis = lireAmis();
+    for (const brut of donnees.amis) {
+      const ami = profilValide(brut);
+      if (!ami) continue;
+      const deja = amis.findIndex(a => a.id === ami.id);
+      if (deja === -1) amis.push(ami);
+      else if (ami.date > amis[deja].date) amis[deja] = ami; // on garde le profil le plus récent
+    }
+    enregistrerAmis(amis);
   }
 
   afficherPageJournal();
@@ -3337,7 +3358,592 @@ async function afficherGenres(carte, attente, entrees) {
 
 
 // ============================================================
-// 11. LA NAVIGATION ENTRE LES PAGES
+// 11. LES AMIS : PROFIL À PARTAGER, COMPARAISON, CLASSEMENT
+// ============================================================
+// Il n'y a pas de serveur : pour se comparer, chacun partage un LIEN.
+// Ce lien contient un petit résumé de son journal (titres, notes, épisodes vus),
+// compressé et écrit dans l'adresse après le « # ». Ouvrir le lien d'un ami
+// ajoute ce résumé à TA liste d'amis, dans ton navigateur.
+// Le résumé ne contient ni tes avis écrits, ni ta liste « À voir / À lire ».
+
+const CLE_PROFIL = "oshi-profil"; // { id, pseudo }
+const CLE_AMIS = "oshi-amis";     // [ { id, pseudo, date, titres: [[numéro, type, note, année]…], episodes } ]
+
+function lireProfil() {
+  try {
+    const profil = JSON.parse(localStorage.getItem(CLE_PROFIL));
+    return profil && typeof profil.pseudo === "string" && typeof profil.id === "string" ? profil : null;
+  } catch (erreur) {
+    return null;
+  }
+}
+
+function enregistrerProfil(pseudo) {
+  const ancien = lireProfil();
+  const profil = { id: ancien ? ancien.id : nouvelIdentifiant(), pseudo: pseudo };
+  localStorage.setItem(CLE_PROFIL, JSON.stringify(profil));
+  return profil;
+}
+
+function lireAmis() {
+  try {
+    const amis = JSON.parse(localStorage.getItem(CLE_AMIS));
+    return Array.isArray(amis) ? amis.map(profilValide).filter(Boolean) : [];
+  } catch (erreur) {
+    return [];
+  }
+}
+
+function enregistrerAmis(amis) {
+  localStorage.setItem(CLE_AMIS, JSON.stringify(amis));
+}
+
+// Un pseudo valable : 2 à 20 caractères, sans espaces au début ni à la fin
+function pseudoValide(texte) {
+  const pseudo = String(texte || "").trim().replace(/\s+/g, " ");
+  return pseudo.length >= 2 && pseudo.length <= 20 ? pseudo : null;
+}
+
+// Vérifie un résumé de profil venu d'un lien ou d'un fichier (il a pu être modifié à la main !)
+// et n'en garde que les champs connus. Renvoie null s'il n'est pas valable.
+function profilValide(brut) {
+  if (!brut || typeof brut !== "object") return null;
+  const pseudo = pseudoValide(brut.pseudo);
+  const id = typeof brut.id === "string" && /^[a-z0-9]{4,30}$/.test(brut.id) ? brut.id : null;
+  const date = typeof brut.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(brut.date) ? brut.date : null;
+  if (!pseudo || !id || !date || !Array.isArray(brut.titres)) return null;
+  const titres = [];
+  const vus = new Set();
+  for (const t of brut.titres.slice(0, 5000)) {
+    if (!Array.isArray(t)) continue;
+    const [numero, type, note, annee] = t.map(Number);
+    if (!Number.isInteger(numero) || numero <= 0 || vus.has(numero)) continue;
+    if (type !== 0 && type !== 1) continue;
+    vus.add(numero);
+    titres.push([
+      numero, type,
+      Number.isInteger(note) && note >= 1 && note <= 10 ? note : 0, // la note × 2 (0 = pas de note)
+      Number.isInteger(annee) && annee >= 1900 && annee <= 3000 ? annee : 0,
+    ]);
+  }
+  const episodes = Number(brut.episodes);
+  return {
+    id: id, pseudo: pseudo, date: date, titres: titres,
+    episodes: Number.isInteger(episodes) && episodes >= 0 && episodes <= 1000000 ? episodes : 0,
+  };
+}
+
+// Mon résumé, fabriqué à partir de mon journal : une ligne par titre (la note la plus récente)
+function monResume() {
+  const profil = lireProfil();
+  const titres = [];
+  const vus = new Set();
+  for (const entree of trierEntrees([...lireJournal()])) { // les plus récentes d'abord
+    if (vus.has(entree.mediaId)) continue;
+    vus.add(entree.mediaId);
+    titres.push([entree.mediaId, entree.type === "ANIME" ? 0 : 1,
+      entree.note ? entree.note * 2 : 0, Number(entree.date.slice(0, 4))]);
+  }
+  const episodes = Object.values(lireEpisodesVus()).reduce((somme, numeros) => somme + numeros.length, 0);
+  return {
+    id: profil ? profil.id : "moi", pseudo: profil ? profil.pseudo : "Toi",
+    date: dateDuJour(), titres: titres, episodes: episodes,
+  };
+}
+
+// --- Le lien de profil : le résumé compressé, écrit en lettres « sûres » pour une adresse ---
+// (CompressionStream rétrécit le texte, comme un fichier .zip ; base64url le rend lisible)
+async function transformer(octets, flux) {
+  const reponse = new Response(new Blob([octets]).stream().pipeThrough(flux));
+  return new Uint8Array(await reponse.arrayBuffer());
+}
+
+function versBase64(octets) {
+  let texte = "";
+  for (const octet of octets) texte += String.fromCharCode(octet);
+  return btoa(texte).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function depuisBase64(texte) {
+  const brut = atob(texte.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(brut, lettre => lettre.charCodeAt(0));
+}
+
+// Pour un lien plus court : les titres sont rangés par numéro, et on n'écrit que
+// l'ÉCART avec le numéro précédent (154587, 154600 → 154587, 13), le type et la note
+// réunis dans un seul nombre, et l'année moins 1900. Tout est mis à la suite.
+function versCompact(resume) {
+  const tries = [...resume.titres].sort((a, b) => a[0] - b[0]);
+  const suite = [];
+  let precedent = 0;
+  for (const [numero, type, note, annee] of tries) {
+    suite.push(numero - precedent, type * 11 + note, annee ? annee - 1900 : 0);
+    precedent = numero;
+  }
+  return { i: resume.id, p: resume.pseudo, d: resume.date, e: resume.episodes, t: suite };
+}
+
+function depuisCompact(compact) {
+  const titres = [];
+  const suite = Array.isArray(compact.t) ? compact.t.slice(0, 15000) : [];
+  let numero = 0;
+  for (let k = 0; k + 2 < suite.length; k += 3) {
+    numero += Number(suite[k]);
+    const typeEtNote = Number(suite[k + 1]);
+    const annee = Number(suite[k + 2]);
+    titres.push([numero, Math.floor(typeEtNote / 11), typeEtNote % 11, annee ? annee + 1900 : 0]);
+  }
+  return { id: compact.i, pseudo: compact.p, date: compact.d, episodes: compact.e, titres: titres };
+}
+
+async function encoderProfil(resume) {
+  const json = new TextEncoder().encode(JSON.stringify(versCompact(resume)));
+  if (typeof CompressionStream === "function") {
+    return "c" + versBase64(await transformer(json, new CompressionStream("deflate-raw")));
+  }
+  return "p" + versBase64(json); // vieux navigateur : sans compression
+}
+
+async function decoderProfil(code) {
+  let octets = depuisBase64(code.slice(1));
+  if (code[0] === "c") octets = await transformer(octets, new DecompressionStream("deflate-raw"));
+  else if (code[0] !== "p") throw new Error("Lien inconnu");
+  return profilValide(depuisCompact(JSON.parse(new TextDecoder().decode(octets))));
+}
+
+async function monLien() {
+  return location.href.split("#")[0] + "#/ami/" + await encoderProfil(monResume());
+}
+
+// Copie un texte (le presse-papiers moderne, sinon l'ancienne méthode)
+async function copier(texte) {
+  try {
+    await navigator.clipboard.writeText(texte);
+    return true;
+  } catch (erreur) {
+    const zone = creer("textarea");
+    zone.value = texte;
+    document.body.appendChild(zone);
+    zone.select();
+    const reussi = document.execCommand("copy");
+    zone.remove();
+    return reussi;
+  }
+}
+
+// --- Les calculs : classement et compatibilité ---------------------------------
+const CRITERES = [
+  ["titres", "Titres", r => r.titres.length, v => accorder(v, "titre", "titres")],
+  ["animes", "Animés", r => r.titres.filter(t => t[1] === 0).length, v => accorder(v, "animé", "animés")],
+  ["mangas", "Mangas", r => r.titres.filter(t => t[1] === 1).length, v => accorder(v, "manga", "mangas")],
+  ["episodes", "Épisodes vus", r => r.episodes, v => accorder(v, "épisode", "épisodes")],
+  ["annee", "Cette année", r => r.titres.filter(t => t[3] === new Date().getFullYear()).length, v => accorder(v, "titre", "titres")],
+  ["moyenne", "Note moyenne", r => {
+    const notes = r.titres.filter(t => t[2]).map(t => t[2] / 2);
+    return notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : 0;
+  }, v => v ? "★ " + noteEnChiffres(Math.round(v * 10) / 10) : "Aucune note"],
+];
+
+// La compatibilité : plus vos notes sur les titres en commun sont proches, plus elle est haute.
+// 0 étoile d'écart en moyenne = 100 % ; 4 étoiles d'écart = 0 %.
+function compatibilite(a, b) {
+  const notesA = new Map(a.titres.filter(t => t[2]).map(t => [t[0], t[2] / 2]));
+  const ecarts = b.titres.filter(t => t[2] && notesA.has(t[0])).map(t => Math.abs(notesA.get(t[0]) - t[2] / 2));
+  if (ecarts.length < 3) return null; // pas assez de titres notés en commun pour se prononcer
+  const moyenne = ecarts.reduce((x, y) => x + y, 0) / ecarts.length;
+  return Math.max(0, Math.round(100 * (1 - moyenne / 4)));
+}
+
+// --- La page « Amis » ---------------------------------------------------------------
+let critereClassement = "titres";
+
+function afficherPageAmis() {
+  const page = document.getElementById("page-amis");
+  page.innerHTML = "";
+  const profil = lireProfil();
+  const amis = lireAmis();
+
+  const entete = creer("div", "journal-entete");
+  const blocTitre = creer("div");
+  blocTitre.appendChild(creer("h1", "journal-titre", "Mes amis"));
+  blocTitre.appendChild(creer("p", "journal-stats", amis.length
+    ? accorder(amis.length, "ami", "amis") + " · compare vos journaux et grimpe dans le classement"
+    : "Compare ton journal avec celui de tes amis"));
+  entete.appendChild(blocTitre);
+  page.appendChild(entete);
+
+  page.appendChild(creerCarteProfil(profil));
+  page.appendChild(creerAjoutAmi());
+
+  if (amis.length === 0) {
+    const vide = creer("div", "amis-vide");
+    vide.appendChild(creer("p", "", "Tu n'as pas encore d'amis ici."));
+    vide.appendChild(creer("p", "message-petit",
+      "1. Envoie ton lien à un ami. 2. Il l'ouvre, puis t'envoie le sien. 3. Ouvre son lien : vous voilà comparés et classés !"));
+    page.appendChild(vide);
+    return;
+  }
+
+  page.appendChild(creerClassement(amis));
+
+  // La liste des amis
+  const moi = monResume();
+  page.appendChild(creer("h2", "titre-section-amis", "Tes amis"));
+  const liste = creer("ul", "liste-amis");
+  for (const ami of [...amis].sort((a, b) => a.pseudo.localeCompare(b.pseudo, "fr"))) {
+    const element = creer("li", "ami");
+    element.appendChild(creerAvatar(ami.pseudo));
+    const texte = creer("div", "ami-texte");
+    texte.appendChild(creer("strong", "ami-pseudo", ami.pseudo));
+    const compat = compatibilite(moi, ami);
+    texte.appendChild(creer("span", "ami-details",
+      accorder(ami.titres.length, "titre", "titres") + " · " +
+      (compat === null ? "compatibilité à découvrir" : compat + " % compatibles") +
+      " · profil du " + dateLisible(ami.date)));
+    element.appendChild(texte);
+    const comparer = creer("a", "bouton-liste", "Comparer");
+    comparer.href = "#/amis/" + ami.id;
+    element.appendChild(comparer);
+    const retirer = creer("button", "bouton-texte danger", "Retirer");
+    retirer.type = "button";
+    retirer.addEventListener("click", function () {
+      const avant = lireAmis();
+      enregistrerAmis(avant.filter(a => a.id !== ami.id));
+      afficherPageAmis();
+      notifier(ami.pseudo + " retiré de tes amis", {
+        texte: "Annuler",
+        quandOnClique: function () { enregistrerAmis(avant); afficherPageAmis(); },
+      });
+    });
+    element.appendChild(retirer);
+    liste.appendChild(element);
+  }
+  page.appendChild(liste);
+}
+
+// « de Bob », mais « d'Alice » (devant une voyelle, on élide)
+function dePseudo(pseudo) {
+  return (/^[aeiouyhàâäéèêëîïôöûü]/i.test(pseudo) ? "d'" : "de ") + pseudo;
+}
+
+// Un rond de couleur avec l'initiale du pseudo (la couleur dépend du pseudo)
+function creerAvatar(pseudo) {
+  let teinte = 0;
+  for (const lettre of pseudo) teinte = (teinte * 31 + lettre.charCodeAt(0)) % 360;
+  const avatar = creer("span", "avatar", pseudo.charAt(0).toUpperCase());
+  avatar.style.background = "hsl(" + teinte + " 65% 55%)";
+  avatar.setAttribute("aria-hidden", "true");
+  return avatar;
+}
+
+// L'encadré « Ton profil » : choisir son pseudo, puis copier ou partager son lien
+function creerCarteProfil(profil) {
+  const carte = creer("section", "carte-amis");
+  if (!profil) {
+    carte.appendChild(creer("h2", "", "Crée ton profil"));
+    carte.appendChild(creer("p", "message-petit", "Choisis un pseudo : c'est le nom que verront tes amis."));
+    carte.appendChild(creerFormulairePseudo(""));
+    return carte;
+  }
+
+  const ligne = creer("div", "profil-ligne");
+  ligne.appendChild(creerAvatar(profil.pseudo));
+  const texte = creer("div");
+  texte.appendChild(creer("h2", "", profil.pseudo));
+  const resume = monResume();
+  texte.appendChild(creer("p", "message-petit", accorder(resume.titres.length, "titre", "titres") + " dans ton profil"));
+  ligne.appendChild(texte);
+  const modifier = creer("button", "bouton-texte", "Modifier");
+  modifier.title = "Changer de pseudo";
+  modifier.type = "button";
+  modifier.addEventListener("click", function () {
+    carte.replaceChildren(creer("h2", "", "Ton pseudo"), creerFormulairePseudo(profil.pseudo));
+    carte.querySelector("input").focus();
+  });
+  ligne.appendChild(modifier);
+  carte.appendChild(ligne);
+
+  const boutons = creer("div", "profil-boutons");
+  const copierLien = creer("button", "bouton-principal bouton-icone", "Copier mon lien");
+  copierLien.type = "button";
+  copierLien.addEventListener("click", async function () {
+    const reussi = await copier(await monLien());
+    notifier(reussi ? "✓ Lien copié : colle-le dans un message à tes amis" : "Impossible de copier le lien");
+  });
+  boutons.appendChild(copierLien);
+  // Sur téléphone : le menu de partage du système (Messages, WhatsApp, Discord…)
+  if (navigator.share) {
+    const partager = creer("button", "bouton-liste", "Partager…");
+    partager.type = "button";
+    partager.addEventListener("click", async function () {
+      try {
+        await navigator.share({ title: "Mon profil Oshi", text: "Compare tes animés avec les miens sur Oshi !", url: await monLien() });
+      } catch (erreur) { /* partage annulé : rien à faire */ }
+    });
+    boutons.appendChild(partager);
+  }
+  carte.appendChild(boutons);
+  carte.appendChild(creer("p", "note-langue",
+    "Ton lien contient tes titres et tes notes (pas tes avis écrits) : toute personne qui l'a peut les voir. " +
+    "Tu as noté de nouveaux titres ? Renvoie ton lien pour que tes amis les voient."));
+  return carte;
+}
+
+function creerFormulairePseudo(valeur) {
+  const formulaire = creer("form", "formulaire-pseudo");
+  const champ = creer("input", "champ-filtre");
+  champ.type = "text";
+  champ.maxLength = 20;
+  champ.value = valeur;
+  champ.placeholder = "Ton pseudo";
+  champ.setAttribute("aria-label", "Ton pseudo");
+  champ.autocomplete = "nickname";
+  const valider = creer("button", "bouton-principal", "Enregistrer");
+  valider.type = "submit";
+  formulaire.appendChild(champ);
+  formulaire.appendChild(valider);
+  formulaire.addEventListener("submit", function (evenement) {
+    evenement.preventDefault();
+    const pseudo = pseudoValide(champ.value);
+    if (!pseudo) {
+      notifier("Ton pseudo doit faire entre 2 et 20 caractères");
+      champ.focus();
+      return;
+    }
+    enregistrerProfil(pseudo);
+    afficherPageAmis();
+  });
+  return formulaire;
+}
+
+// « Ajouter un ami » : coller le lien reçu (si on ne peut pas simplement cliquer dessus)
+function creerAjoutAmi() {
+  const carte = creer("section", "carte-amis");
+  carte.appendChild(creer("h2", "", "Ajouter un ami"));
+  carte.appendChild(creer("p", "message-petit", "Ouvre le lien que ton ami t'a envoyé, ou colle-le ici."));
+  const formulaire = creer("form", "formulaire-pseudo");
+  const champ = creer("input", "champ-filtre");
+  champ.type = "url";
+  champ.placeholder = "https://…#/ami/…";
+  champ.setAttribute("aria-label", "Lien de profil de ton ami");
+  const valider = creer("button", "bouton-liste", "Ajouter");
+  valider.type = "submit";
+  formulaire.appendChild(champ);
+  formulaire.appendChild(valider);
+  formulaire.addEventListener("submit", function (evenement) {
+    evenement.preventDefault();
+    const morceau = champ.value.match(/#\/ami\/([A-Za-z0-9_-]+)/);
+    if (!morceau) {
+      notifier("Ce n'est pas un lien de profil Oshi");
+      return;
+    }
+    location.hash = "#/ami/" + morceau[1];
+  });
+  carte.appendChild(formulaire);
+  return carte;
+}
+
+// Le classement : toi et tes amis, selon le critère choisi
+function creerClassement(amis) {
+  const section = creer("section", "classement");
+  const entete = creer("div", "entete-rangee");
+  entete.appendChild(creer("h2", "titre-rangee", "🏆 Classement"));
+  section.appendChild(entete);
+
+  const zone = creer("ol", "classement-liste");
+  const pilules = creerPilules("critere-classement", CRITERES.map(c => [c[0], c[1]]), critereClassement, function (valeur) {
+    critereClassement = valeur;
+    dessiner();
+  }, "choix-critere");
+  section.appendChild(pilules);
+  section.appendChild(zone);
+
+  function dessiner() {
+    const [, , calcul, affichage] = CRITERES.find(c => c[0] === critereClassement);
+    const moi = monResume();
+    const tous = [{ ...moi, moi: true }, ...amis].map(r => ({ resume: r, valeur: calcul(r) }));
+    tous.sort((a, b) => b.valeur - a.valeur || (a.resume.moi ? -1 : 1));
+    const maximum = Math.max(...tous.map(t => t.valeur), 0.0001);
+    zone.innerHTML = "";
+    let rang = 0, precedente = null;
+    tous.forEach(function (ligne, index) {
+      if (ligne.valeur !== precedente) rang = index + 1; // ex aequo : même rang
+      precedente = ligne.valeur;
+      const element = creer("li", "classement-ligne" + (ligne.resume.moi ? " moi" : ""));
+      element.appendChild(creer("span", "classement-rang", ["🥇", "🥈", "🥉"][rang - 1] || String(rang)));
+      element.appendChild(creerAvatar(ligne.resume.pseudo));
+      const nom = ligne.resume.moi ? creer("span", "classement-nom", ligne.resume.pseudo + " (toi)")
+        : creer("a", "classement-nom", ligne.resume.pseudo);
+      if (!ligne.resume.moi) nom.href = "#/amis/" + ligne.resume.id;
+      element.appendChild(nom);
+      const barre = creer("span", "classement-barre");
+      const remplie = creer("span", "classement-remplie");
+      remplie.style.width = (ligne.valeur / maximum * 100) + "%";
+      barre.appendChild(remplie);
+      element.appendChild(barre);
+      element.appendChild(creer("span", "classement-valeur", affichage(ligne.valeur)));
+      zone.appendChild(element);
+    });
+  }
+  dessiner();
+  return section;
+}
+
+// --- Ouvrir le lien d'un ami : #/ami/… --------------------------------------------
+async function afficherInvitation(code) {
+  const page = document.getElementById("page-amis");
+  page.innerHTML = "";
+  let ami = null;
+  try {
+    ami = await decoderProfil(code);
+  } catch (erreur) {
+    console.warn(erreur);
+  }
+  if (!ami) {
+    afficherMessage(page, "Ce lien de profil est abîmé ou incomplet. Demande à ton ami de te le renvoyer.");
+    return;
+  }
+  const profil = lireProfil();
+  const carte = creer("section", "carte-amis invitation");
+  carte.appendChild(creerAvatar(ami.pseudo));
+  if (profil && profil.id === ami.id) {
+    carte.appendChild(creer("h1", "", "C'est ton propre lien !"));
+    carte.appendChild(creer("p", "message-petit", "Envoie-le à tes amis : en l'ouvrant, ils pourront se comparer à toi."));
+    const retour = creer("a", "bouton-principal", "Retour à mes amis");
+    retour.href = "#/amis";
+    carte.appendChild(retour);
+    page.appendChild(carte);
+    return;
+  }
+  const deja = lireAmis().find(a => a.id === ami.id);
+  carte.appendChild(creer("h1", "", deja ? "Nouvelles " + dePseudo(ami.pseudo) : ami.pseudo + " t'invite à comparer vos journaux"));
+  const animes = ami.titres.filter(t => t[1] === 0).length;
+  carte.appendChild(creer("p", "message-petit",
+    accorder(animes, "animé", "animés") + " · " + accorder(ami.titres.length - animes, "manga", "mangas") +
+    " · " + accorder(ami.episodes, "épisode vu", "épisodes vus") + " · profil du " + dateLisible(ami.date)));
+  const ajouter = creer("button", "bouton-principal", deja ? "Mettre à jour " + ami.pseudo : "Ajouter à mes amis");
+  ajouter.type = "button";
+  ajouter.addEventListener("click", function () {
+    const amis = lireAmis().filter(a => a.id !== ami.id);
+    amis.push(ami);
+    enregistrerAmis(amis);
+    notifier(deja ? "✓ Profil " + dePseudo(ami.pseudo) + " mis à jour" : "✓ " + ami.pseudo + " fait partie de tes amis");
+    location.hash = "#/amis/" + ami.id;
+  });
+  carte.appendChild(ajouter);
+  if (!profil) {
+    carte.appendChild(creer("p", "note-langue",
+      "Pour qu'il puisse aussi se comparer à toi, crée ton profil dans l'onglet Amis et envoie-lui ton lien."));
+  }
+  page.appendChild(carte);
+}
+
+// --- La comparaison avec un ami : #/amis/<id> ------------------------------------
+async function afficherComparaison(id) {
+  const page = document.getElementById("page-amis");
+  page.innerHTML = "";
+  const ami = lireAmis().find(a => a.id === id);
+  if (!ami) {
+    afficherMessage(page, "Cet ami n'est plus dans ta liste.");
+    return;
+  }
+  const moi = monResume();
+  const miens = new Map(moi.titres.map(t => [t[0], t]));
+  const siens = new Map(ami.titres.map(t => [t[0], t]));
+  const enCommun = ami.titres.filter(t => miens.has(t[0]));
+  const seulementLui = ami.titres.filter(t => !miens.has(t[0]));
+  const seulementMoi = moi.titres.filter(t => !siens.has(t[0]));
+  const compat = compatibilite(moi, ami);
+
+  // L'en-tête : toi ♥ ton ami, et votre compatibilité
+  const retour = creer("a", "bouton-texte", "← Mes amis");
+  retour.href = "#/amis";
+  page.appendChild(retour);
+  const entete = creer("section", "comparaison-entete");
+  const duo = creer("div", "duo");
+  duo.appendChild(creerAvatar(moi.pseudo));
+  duo.appendChild(creer("span", "duo-coeur", "♥"));
+  duo.appendChild(creerAvatar(ami.pseudo));
+  entete.appendChild(duo);
+  entete.appendChild(creer("h1", "journal-titre", "Toi et " + ami.pseudo));
+  entete.appendChild(creer("p", "compatibilite", compat === null ? "?" : compat + " %"));
+  entete.appendChild(creer("p", "message-petit", compat === null
+    ? "Notez au moins 3 titres en commun pour connaître votre compatibilité."
+    : compat >= 80 ? "Vous avez vraiment les mêmes goûts !"
+      : compat >= 60 ? "Vos goûts se ressemblent beaucoup."
+        : compat >= 40 ? "Quelques désaccords… de quoi débattre !" : "Vous ne voyez pas les choses pareil !"));
+  const chiffres = creer("p", "message-petit");
+  chiffres.textContent = accorder(enCommun.length, "titre en commun", "titres en commun") +
+    " · profil " + dePseudo(ami.pseudo) + " du " + dateLisible(ami.date);
+  entete.appendChild(chiffres);
+  page.appendChild(entete);
+
+  // Les titres de mon journal : je les connais déjà (titre et couverture)
+  const monJournal = new Map();
+  for (const entree of lireJournal()) monJournal.set(entree.mediaId, entree);
+
+  // 1) Les titres en commun : vos deux notes côte à côte
+  if (enCommun.length) {
+    const section = creer("section", "bloc-commun");
+    section.appendChild(creer("h2", "titre-rangee", "Vus tous les deux"));
+    const liste = creer("ol", "liste-commun");
+    const tries = [...enCommun].sort((a, b) => (b[2] + miens.get(b[0])[2]) - (a[2] + miens.get(a[0])[2]));
+    for (const t of tries.slice(0, 60)) {
+      const entree = monJournal.get(t[0]);
+      const element = creer("li", "commun");
+      const lien = creer("a", "commun-lien");
+      lien.href = "#/" + (t[1] === 0 ? "anime" : "manga") + "/" + t[0];
+      const image = document.createElement("img");
+      image.src = entree.couverture;
+      image.alt = "";
+      image.loading = "lazy";
+      lien.appendChild(image);
+      lien.appendChild(creer("span", "commun-titre", entree.titre));
+      element.appendChild(lien);
+      const maNote = miens.get(t[0])[2] / 2, saNote = t[2] / 2;
+      element.appendChild(creer("span", "commun-note", maNote ? "★ " + noteEnChiffres(maNote) : "—"));
+      element.appendChild(creer("span", "commun-note autre", saNote ? "★ " + noteEnChiffres(saNote) : "—"));
+      liste.appendChild(element);
+    }
+    const legende = creer("div", "commun-legende");
+    legende.appendChild(creer("span", "", "Titre"));
+    legende.appendChild(creer("span", "", "Toi"));
+    legende.appendChild(creer("span", "", ami.pseudo));
+    section.appendChild(legende);
+    section.appendChild(liste);
+    page.appendChild(section);
+  }
+
+  // 2) Ce que ton ami a vu et pas toi (ses mieux notés d'abord) : des idées !
+  const zoneLui = creer("div");
+  page.appendChild(zoneLui);
+  // 3) Ce que tu as vu et pas lui : à lui conseiller
+  if (seulementMoi.length) {
+    const tries = [...seulementMoi].sort((a, b) => b[2] - a[2]).slice(0, 15);
+    const cartes = tries.map(t => creerCarte(commeUnMedia(monJournal.get(t[0])),
+      t[2] ? "★ " + noteEnChiffres(t[2] / 2) + " pour toi" : "Pas noté"));
+    page.appendChild(creerRangee("À conseiller à " + ami.pseudo, cartes, "Tu les as vus, pas encore " + ami.pseudo));
+  }
+
+  if (seulementLui.length) {
+    const tries = [...seulementLui].sort((a, b) => b[2] - a[2]).slice(0, 15);
+    zoneLui.appendChild(creer("h2", "titre-rangee chargement-rangee", "Les coups de cœur " + dePseudo(ami.pseudo) + "…"));
+    zoneLui.appendChild(creerSquelettes(6, "rangee"));
+    try {
+      const donnees = await appelerAniList(REQUETE_PAR_NUMEROS, { ids: tries.map(t => t[0]) });
+      if (!zoneLui.isConnected) return;
+      const medias = new Map(donnees.Page.media.map(m => [m.id, m]));
+      const cartes = tries.filter(t => medias.has(t[0])).map(t => creerCarte(medias.get(t[0]),
+        t[2] ? "★ " + noteEnChiffres(t[2] / 2) + " pour " + ami.pseudo : "Vu par " + ami.pseudo));
+      zoneLui.replaceChildren(creerRangee("Les coups de cœur " + dePseudo(ami.pseudo), cartes, "Vus par " + ami.pseudo + ", pas encore par toi"));
+    } catch (erreur) {
+      if (zoneLui.isConnected) afficherMessage(zoneLui, messageErreur(erreur));
+    }
+  }
+}
+
+// ============================================================
+// 12. LA NAVIGATION ENTRE LES PAGES
 // ============================================================
 // L'adresse après le « # » dit quelle page afficher :
 //   #/             → la recherche
@@ -3346,6 +3952,9 @@ async function afficherGenres(carte, attente, entrees) {
 //   #/journal      → le journal
 //   #/liste        → la liste « À voir / À lire »
 //   #/statistiques → les statistiques du journal
+//   #/amis         → les amis et le classement
+//   #/amis/abc     → la comparaison avec l'ami « abc »
+//   #/ami/…        → le lien de profil d'un ami (pour l'ajouter)
 // Avantages : les boutons Précédent/Suivant du navigateur marchent,
 // et on peut copier l'adresse d'une fiche pour la partager.
 
@@ -3355,6 +3964,7 @@ const pages = {
   journal: document.getElementById("page-journal"),
   liste: document.getElementById("page-liste"),
   stats: document.getElementById("page-stats"),
+  amis: document.getElementById("page-amis"),
 };
 
 // La position de défilement de l'accueil, retenue quand on le quitte :
@@ -3405,6 +4015,18 @@ function naviguer() {
     montrerPage("liste");
     afficherPageListe(); // on redessine : la liste a pu changer
     document.title = "À voir / À lire — Oshi";
+  } else if (adresse === "#/amis") {
+    montrerPage("amis");
+    afficherPageAmis();
+    document.title = "Mes amis — Oshi";
+  } else if (adresse.startsWith("#/amis/")) {
+    montrerPage("amis");
+    afficherComparaison(adresse.slice("#/amis/".length));
+    document.title = "Comparaison — Oshi";
+  } else if (adresse.startsWith("#/ami/")) {
+    montrerPage("amis");
+    afficherInvitation(adresse.slice("#/ami/".length));
+    document.title = "Invitation d'un ami — Oshi";
   } else if (adresse === "#/statistiques") {
     montrerPage("stats");
     afficherPageStats();
