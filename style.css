@@ -117,20 +117,67 @@ a {
   line-height: 1.2;
 }
 
+/* Le menu : icône + texte, en pilules */
+.menu {
+  display: flex;
+  gap: 0.25rem;
+}
+
 .menu a {
-  white-space: nowrap;      /* « Mon journal » ne se coupe jamais en deux lignes */
-  margin-left: 1.5rem;
+  position: relative;       /* pour placer la pastille du nombre */
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;      /* « Ma liste » ne se coupe jamais en deux lignes */
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
   color: var(--texte-doux);
   font-weight: 600;
-  text-transform: uppercase;
-  font-size: 0.8rem;
-  letter-spacing: 0.1em;
-  transition: color 0.2s;   /* la couleur change en douceur */
+  font-size: 0.9rem;
+  transition: color 0.2s, background 0.2s;   /* la couleur change en douceur */
+}
+
+/* Les icônes dessinées en SVG : un trait de la couleur du texte, sans remplissage */
+.menu svg,
+.icone {
+  width: 1.15em;
+  height: 1.15em;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Survol d'un lien du menu */
 .menu a:hover {
   color: var(--texte);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* La page où l'on se trouve : texte clair, fond rosé */
+.menu a[aria-current="page"] {
+  color: var(--texte);
+  background: rgba(255, 107, 154, 0.14);
+}
+
+.menu a[aria-current="page"] svg {
+  color: var(--accent);
+}
+
+/* La pastille ronde avec le nombre de titres dans la liste */
+.pastille {
+  min-width: 1.2rem;
+  height: 1.2rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--sur-accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.2rem;
+  text-align: center;
 }
 
 /* --- Contenu principal --- */
@@ -190,23 +237,83 @@ main {
   font-size: 1.1rem;
 }
 
-/* Les titres de rangées (« Animés du moment », « Résultats pour… ») */
+/* Les rangées de l'accueil et de la fiche : un titre, deux flèches, des cartes */
+.bloc-rangee {
+  margin-top: 2.5rem;
+}
+
+.entete-rangee {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
 .titre-rangee {
-  font-size: 1.3rem;
+  font-size: 1.35rem;
+  margin: 0;
+}
+
+/* Quand le titre n'est pas dans un en-tête (ex. pendant le chargement) */
+.bloc-rangee > .titre-rangee,
+#resultats > .titre-rangee {
   margin: 2.5rem 0 1rem;
 }
 
-/* Rangée de cartes qui défile horizontalement (tendances) */
+.sous-titre-rangee {
+  margin: 0.15rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.fleches {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.fleche {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  border: 1px solid var(--bordure);
+  background: var(--fond-carte);
+  color: var(--texte);
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.fleche:hover {
+  border-color: var(--accent);
+  transform: scale(1.06);
+}
+
+/* Sur un écran tactile, on fait défiler avec le doigt : les flèches sont inutiles */
+@media (hover: none) {
+  .fleches {
+    display: none;
+  }
+}
+
+/* Rangée de cartes qui défile horizontalement */
 .rangee {
   display: grid;
   grid-auto-flow: column;          /* les cartes se suivent sur une seule ligne */
-  grid-auto-columns: 150px;
-  gap: 1.2rem;
+  grid-auto-columns: 158px;
+  gap: 1.1rem;
   overflow-x: auto;                /* on fait défiler avec le doigt ou la molette */
-  padding: 0.5rem 0.25rem 1rem;
+  padding: 0.6rem 0.25rem 1rem;
+  margin: 0 -0.25rem;
   scroll-snap-type: x mandatory;   /* le défilement « s'aimante » sur chaque carte */
-  scrollbar-width: thin;
-  scrollbar-color: var(--bordure) transparent;
+  scroll-padding: 0.25rem;
+  scrollbar-width: none;           /* barre de défilement cachée : les flèches la remplacent */
+}
+
+.rangee::-webkit-scrollbar {
+  display: none;
 }
 
 .rangee .carte {
@@ -256,21 +363,63 @@ main {
 }
 
 .barre {
+  position: relative;      /* pour poser la loupe et le « / » dans le champ */
   display: flex;
   gap: 0.5rem;
-  max-width: 560px;
+  max-width: 600px;
   margin: 0 auto;
+}
+
+.loupe {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  translate: 0 -50%;
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: var(--texte-doux);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;     /* on clique « à travers » la loupe, dans le champ */
+}
+
+.raccourci {
+  position: absolute;
+  right: 9.2rem;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--bordure);
+  border-radius: 5px;
+  color: var(--texte-doux);
+  font: inherit;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+/* Le raccourci disparaît quand on écrit (il n'a plus d'utilité) */
+.barre input:focus ~ .raccourci,
+.barre input:not(:placeholder-shown) ~ .raccourci {
+  opacity: 0;
+}
+
+.astuce {
+  margin: 0.8rem 0 0;
+  font-size: 0.82rem !important;
+  opacity: 0.8;
 }
 
 .barre input {
   flex: 1; /* le champ prend toute la place restante */
   min-width: 0; /* …et peut rétrécir sur petit écran (sinon il déborde) */
-  padding: 0.85rem 1.1rem;
+  padding: 0.95rem 2.8rem 0.95rem 2.8rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
   font: inherit;
   font-size: 1rem;
   border: 1px solid var(--bordure);
-  border-radius: 10px;
-  background: rgba(23, 27, 46, 0.85);
+  border-radius: 14px;
+  background: rgba(23, 27, 46, 0.9);
   color: var(--texte);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -286,7 +435,7 @@ main {
   font: inherit;
   font-weight: 700;
   border: none;
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--degrade);
   color: var(--sur-accent);
   cursor: pointer;
@@ -313,47 +462,176 @@ main {
   gap: 1.5rem;
 }
 
-.carte img {
+/* Une carte : la couverture (avec ses badges) puis le titre */
+.carte {
+  position: relative;      /* pour placer le signet dans le coin */
+  animation: apparition 0.5s ease both;
+  min-width: 0;
+}
+
+.carte-lien {
   display: block;
-  width: 100%;
-  aspect-ratio: 2 / 3;   /* format d'une couverture */
-  object-fit: cover;     /* l'image remplit le cadre sans se déformer */
-  border-radius: 8px;
+}
+
+.carte-image {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;        /* l'image et les badges restent dans les coins arrondis */
   background: var(--fond-carte); /* visible pendant le chargement de l'image */
   border: 1px solid var(--bordure);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
 }
 
+.carte-image img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;   /* format d'une couverture */
+  object-fit: cover;     /* l'image remplit le cadre sans se déformer */
+  transition: transform 0.4s;
+}
+
+/* Au survol, la couverture se soulève, s'illumine et zoome un peu */
+.carte:hover .carte-image,
+.carte-lien:focus-visible .carte-image {
+  transform: translateY(-6px);
+  border-color: var(--accent);
+  box-shadow: 0 16px 34px rgba(255, 107, 154, 0.22);
+}
+
+.carte:hover .carte-image img {
+  transform: scale(1.04);
+}
+
+.carte-lien:focus-visible {
+  outline: none;
+}
+
+/* Le score AniList, en haut à gauche */
+.carte-score {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: rgba(14, 17, 32, 0.82);
+  backdrop-filter: blur(4px);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* TA note, en bas à gauche, en rose */
+.carte-ma-note {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--sur-accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+/* Le signet « ajouter à ma liste », en haut à droite de la couverture.
+   Il n'apparaît qu'au survol… sauf s'il est actif ou sur écran tactile. */
+.carte-signet {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: none;
+  background: rgba(14, 17, 32, 0.82);
+  color: var(--texte);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.2s, transform 0.2s, background 0.2s;
+}
+
+.carte:hover .carte-signet,
+.carte-signet:focus-visible,
+.carte-signet.actif {
+  opacity: 1;
+  transform: none;
+}
+
+.carte-signet:hover {
+  transform: scale(1.1);
+}
+
+.carte-signet.actif {
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+.carte-signet.actif .icone {
+  fill: currentColor;      /* signet « rempli » quand le titre est dans la liste */
+}
+
+.carte-signet:focus-visible {
+  outline: 2px solid var(--texte);
+}
+
+@media (hover: none) {
+  .carte-signet {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .carte-titre {
-  margin: 0.6rem 0 0;
+  margin: 0.65rem 0 0;
   line-height: 1.3;
   transition: color 0.2s;
   font-weight: 600;
   font-size: 0.9rem;
+  /* Au plus 2 lignes ; au-delà, « … » */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .carte-infos {
-  margin: 0;
+  margin: 0.1rem 0 0;
   color: var(--texte-doux);
   font-size: 0.8rem;
 }
 
-/* Les cartes sont des liens : au survol, la couverture se soulève et s'illumine */
-.carte {
-  display: block;
-  animation: apparition 0.5s ease both;
-}
-
-.carte:hover img,
-.carte:focus-visible img {
-  transform: translateY(-6px);
-  border-color: var(--accent);
-  box-shadow: 0 14px 30px rgba(255, 107, 154, 0.25);
-}
-
 .carte:hover .carte-titre {
   color: var(--accent);
+}
+
+/* Les squelettes : des formes grises traversées par un reflet, pendant le chargement */
+.squelette-image,
+.squelette-ligne {
+  border-radius: 10px;
+  background: linear-gradient(100deg, var(--fond-carte) 40%, #20253c 50%, var(--fond-carte) 60%);
+  background-size: 200% 100%;
+  animation: reflet 1.3s linear infinite;
+}
+
+.squelette .squelette-image {
+  aspect-ratio: 2 / 3;
+}
+
+.squelette-ligne {
+  height: 0.8rem;
+  margin-top: 0.7rem;
+  border-radius: 4px;
+}
+
+.squelette-ligne.courte {
+  width: 55%;
+}
+
+@keyframes reflet {
+  to { background-position: -100% 0; }
 }
 
 /* --- Fiche d'un animé ou d'un manga --- */
@@ -371,20 +649,190 @@ main {
   animation: apparition 0.6s ease both;
 }
 
+/* Pas d'image de bannière : un dégradé de la couleur du titre */
+.banniere.sans-image {
+  background: linear-gradient(135deg, var(--teinte, #2a2f4d), var(--fond) 75%);
+  opacity: 0.8;
+}
+
+/* Une lueur de la couleur de la couverture, derrière toute la fiche */
+#page-fiche {
+  position: relative;
+}
+
+#page-fiche::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 200px;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 700px;
+  background: radial-gradient(600px 400px at 20% 20%, var(--teinte, transparent), transparent 70%);
+  opacity: 0.22;
+  pointer-events: none;
+}
+
 .fiche {
   display: grid;
-  grid-template-columns: 230px 1fr; /* colonne couverture + colonne texte */
+  /* colonne couverture + colonne texte. « minmax(0, 1fr) » : la colonne texte
+     ne s'élargit jamais à cause d'une rangée qui défile (personnages…) */
+  grid-template-columns: 230px minmax(0, 1fr);
   gap: 2.5rem;
   margin-top: -150px;               /* la couverture remonte sur la bannière */
   position: relative;               /* pour passer au-dessus de la bannière */
 }
 
 .fiche-couverture {
+  display: block;
   width: 100%;
-  border-radius: 10px;
+  border-radius: 12px;
   animation: apparition 0.6s ease both;
-  border: 1px solid var(--bordure);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  /* l'ombre prend la couleur de la couverture : elle semble « rayonner » */
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), 0 0 60px -10px var(--teinte, transparent);
+}
+
+/* La colonne de gauche reste visible quand on fait défiler (sur grand écran) */
+.fiche-gauche {
+  position: sticky;
+  top: 5.5rem;
+  align-self: start;
+}
+
+/* Le squelette de la fiche pendant le chargement */
+.fiche-squelette > .squelette-image {
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+}
+
+.squelette-ligne.titre {
+  height: 2.2rem;
+  width: 70%;
+}
+
+/* Les chiffres clés de la fiche : score, membres, ta note */
+.fiche-chiffres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.8rem;
+  margin: 1rem 0 0;
+}
+
+.chiffre {
+  display: flex;
+  flex-direction: column;
+}
+
+.chiffre-valeur {
+  font-family: var(--police-titres);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.chiffre-toi .chiffre-valeur {
+  color: var(--accent);
+}
+
+.chiffre-nom {
+  font-size: 0.78rem;
+  color: var(--texte-doux);
+}
+
+/* La barre d'actions : Noter, À voir, Bande-annonce */
+.fiche-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0 0 1.5rem;
+}
+
+/* Un bouton avec une icône devant le texte */
+.bouton-icone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Animation quand on clique sur « Noter » : le panneau s'illumine un instant */
+.panneau-journal.eclair {
+  animation: eclair 1.2s ease;
+}
+
+@keyframes eclair {
+  20% {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(255, 107, 154, 0.2);
+  }
+}
+
+/* Les personnages : une rangée de portraits ronds */
+.personnages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 92px;
+  gap: 0.8rem;
+  overflow-x: auto;
+  padding-bottom: 0.6rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bordure) transparent;
+}
+
+.personnage {
+  margin: 0;
+  text-align: center;
+}
+
+.personnage img {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+  border: 2px solid var(--bordure);
+  background: var(--fond-carte);
+}
+
+.personnage figcaption {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.3rem;
+}
+
+.personnage-nom {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.personnage-role {
+  font-size: 0.7rem;
+  color: var(--texte-doux);
+}
+
+/* Le résumé replié : 7 lignes, qui s'effacent vers le bas */
+.resume.replie {
+  max-height: calc(1.55em * 7);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent);
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+}
+
+/* Un bouton qui ressemble à un lien (« Lire la suite ») */
+.bouton-lien {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.bouton-lien:hover {
+  text-decoration: underline;
 }
 
 /* Le tableau d'infos : nom à gauche, valeur à droite */
@@ -415,6 +863,7 @@ main {
 
 .fiche-droite {
   padding-top: 160px; /* le texte commence sous la bannière */
+  min-width: 0;
 }
 
 .fiche-type {
@@ -476,8 +925,8 @@ main {
 
 /* --- Bouton « + À voir / + À lire » de la fiche --- */
 .bouton-liste {
-  margin: 0 0 1.2rem;
-  padding: 0.55rem 1.1rem;
+  margin: 0;
+  padding: 0.6rem 1.1rem;
   font: inherit;
   font-weight: 600;
   font-size: 0.9rem;
@@ -493,11 +942,15 @@ main {
   border-color: var(--accent);
 }
 
-/* Quand le titre est dans la liste : bordure et texte roses */
+/* Quand le titre est dans la liste : bordure et texte roses, signet rempli */
 .bouton-liste.actif {
   color: var(--accent);
   border-color: var(--accent);
   background: rgba(255, 107, 154, 0.08);
+}
+
+.bouton-liste.actif .icone {
+  fill: currentColor;
 }
 
 /* --- Page « Ma liste » --- */
@@ -505,16 +958,10 @@ main {
   margin-top: 1.5rem;
 }
 
-.element-liste {
-  display: flex;
-  flex-direction: column;
-}
-
-.bouton-retirer {
-  margin-top: 0.5rem;
-  align-self: flex-start;
-  font-size: 0.78rem;
-  padding: 0.25rem 0.7rem;
+.astuce-liste {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0;
 }
 
 /* --- Panneau « Noter et ajouter à mon journal » --- */
@@ -1211,17 +1658,26 @@ a.journal-nom:hover {
   list-style: none;
   padding: 0;
   margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.5rem;
 }
 
 .liste-episodes li {
   display: flex;
-  gap: 1rem;
-  padding: 0.55rem 0;
-  border-bottom: 1px solid var(--bordure-douce);
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(23, 27, 46, 0.6);
+  border: 1px solid var(--bordure-douce);
+  font-size: 0.9rem;
+  line-height: 1.35;
 }
 
 .episode-numero {
-  min-width: 2.5rem;
+  min-width: 1.8rem;
+  font-weight: 700;
   color: var(--texte-doux);
   font-variant-numeric: tabular-nums; /* chiffres de même largeur, bien alignés */
 }
@@ -1297,6 +1753,219 @@ a.journal-nom:hover {
   border-color: var(--accent);
 }
 
+/* --- Ton espace (accueil) --- */
+#mon-espace:not(:empty) {
+  margin-top: 1rem;
+  padding: 1.4rem 1.5rem 0.4rem;
+  border-radius: 20px;
+  background:
+    radial-gradient(500px 200px at 0% 0%, rgba(255, 107, 154, 0.10), transparent 70%),
+    rgba(23, 27, 46, 0.55);
+  border: 1px solid var(--bordure-douce);
+}
+
+.espace-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+
+.espace-titre {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.espace-chiffres {
+  margin: 0;
+  flex: 1;
+  color: var(--texte-doux);
+  font-size: 0.88rem;
+}
+
+#mon-espace .bloc-rangee {
+  margin-top: 1.4rem;
+}
+
+/* --- Notifications (« toasts ») en bas de l'écran --- */
+.notifications {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: 1.5rem;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  pointer-events: none;      /* la zone vide ne bloque pas les clics */
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.8rem 0.7rem 1.1rem;
+  border-radius: 12px;
+  background: #23294a;
+  border: 1px solid #343b63;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 0.9rem;
+  pointer-events: auto;
+  animation: toast-arrivee 0.3s ease both;
+  transition: opacity 0.4s, transform 0.4s;
+}
+
+.toast.sortie {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.toast-action {
+  padding: 0.3rem 0.7rem;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid rgba(255, 107, 154, 0.4);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: rgba(255, 107, 154, 0.12);
+}
+
+@keyframes toast-arrivee {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+}
+
+/* --- Journal : barre d'outils et vue « affiches » --- */
+.barre-outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.barre-outils .choix-type {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.champ-filtre {
+  flex: 1;
+  min-width: 180px;
+  padding: 0.55rem 0.9rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--texte);
+  background: var(--fond-carte);
+  border: 1px solid var(--bordure);
+  border-radius: 999px;
+}
+
+.champ-filtre:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Pilule avec une icône (Liste / Affiches) */
+.pilule-icone {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.journal-affiches {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 1.1rem 0.9rem;
+}
+
+.affiche {
+  animation: apparition 0.4s ease both;
+}
+
+.affiche-lien {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.affiche-lien .carte-image {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+.affiche-lien:hover .carte-image {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+}
+
+.affiche-sans-image {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0.5rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--texte-doux);
+}
+
+/* Le jour, dans une petite pastille en haut à gauche de la couverture */
+.affiche-jour {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 1.6rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+  background: rgba(14, 17, 32, 0.85);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.affiche-note {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.affiche-avis {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 0.85rem;
+}
+
+/* Le grand émoji des pages vides */
+.vide-grand {
+  font-size: 3rem;
+  margin: 0;
+}
+
+/* Les rangées en bas de la fiche (œuvres liées, recommandations) */
+#page-fiche > .bloc-rangee {
+  margin-top: 3rem;
+}
+
+/* --- Changement de page : la nouvelle page arrive en fondu --- */
+.page-entree {
+  animation: apparition 0.35s ease both;
+}
+
 /* --- Animations --- */
 /* « apparition » : l'élément arrive en fondu en remontant légèrement */
 @keyframes apparition {
@@ -1318,9 +1987,20 @@ a.journal-nom:hover {
 /* --- Pied de page --- */
 .site-footer {
   text-align: center;
-  padding: 1.5rem;
+  padding: 2.5rem 1.5rem 2rem;
+  margin-top: 3rem;
+  border-top: 1px solid var(--bordure-douce);
   color: var(--texte-doux);
   font-size: 0.85rem;
+}
+
+.site-footer p {
+  margin: 0.3rem 0;
+}
+
+.site-footer .logo-kanji {
+  font-size: 0.75rem;
+  margin-right: 0.3rem;
 }
 
 .site-footer a {
@@ -1334,11 +2014,6 @@ a.journal-nom:hover {
   }
   .logo {
     font-size: 1.25rem;
-  }
-  .menu a {
-    margin-left: 0.75rem;
-    font-size: 0.68rem;
-    letter-spacing: 0.06em;
   }
   .accueil {
     padding: 2.5rem 0 2.5rem;
@@ -1410,25 +2085,104 @@ a.journal-nom:hover {
   }
 }
 
-/* --- Très petits écrans : on garde seulement la pastille 推し du logo,
-       pour que les trois liens du menu tiennent sur une ligne --- */
-/* Très petits téléphones : on garde seulement le kanji du logo
-   et on resserre le menu, pour qu'il tienne sur une seule ligne. */
-@media (max-width: 430px) {
-  .logo-texte {
-    display: none;
+/* --- Téléphones et petites tablettes : le menu devient une barre d'onglets
+       fixée en bas de l'écran, à portée de pouce, comme dans une application --- */
+@media (max-width: 700px) {
+  /* Le flou de l'en-tête empêcherait le menu de se fixer en bas de l'écran :
+     on le remplace par un fond presque opaque */
+  .site-header {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(14, 17, 32, 0.96);
+    justify-content: center;
+  }
+  .menu {
+    position: fixed;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: space-around;
+    gap: 0;
+    padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom));
+    background: rgba(17, 20, 37, 0.97);
+    border-top: 1px solid var(--bordure);
   }
   .menu a {
-    margin-left: 0.6rem;
-    letter-spacing: 0.03em;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.35rem 0.2rem;
+    border-radius: 12px;
+    font-size: 0.68rem;
+  }
+  .menu svg {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .menu a[aria-current="page"] {
+    background: none;
+    color: var(--accent);
+  }
+  .pastille {
+    position: absolute;
+    top: 0.1rem;
+    left: calc(50% + 0.35rem);
+  }
+  /* Place en bas de page pour que la barre ne cache pas le pied de page */
+  body {
+    padding-bottom: 4.2rem;
+  }
+  .notifications {
+    bottom: 5.2rem;
+  }
+  .raccourci {
+    display: none;
+  }
+  .barre input {
+    padding-right: 1rem;
+  }
+  .fiche-gauche {
+    position: static;
   }
 }
 
-/* Les plus petits écrans (320 px) : texte du menu un peu plus petit */
-@media (max-width: 340px) {
-  .menu a {
-    margin-left: 0.5rem;
-    font-size: 0.62rem;
-    letter-spacing: 0.02em;
+.pilule-texte {
+  font-weight: inherit;
+}
+
+/* Sur téléphone, le bouton « Rechercher » devient inutile (Entrée et la recherche instantanée suffisent) */
+@media (max-width: 480px) {
+  /* Ton espace : les chiffres passent sous le titre */
+  #mon-espace:not(:empty) {
+    padding: 1.1rem 1rem 0.2rem;
+  }
+  .espace-chiffres {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .espace-entete {
+    justify-content: space-between;
+  }
+  /* Journal : Liste / Affiches en icônes seules, la recherche sur sa propre ligne */
+  .choix-vue .pilule-texte {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .barre-outils .champ-filtre {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .barre button {
+    display: none;
+  }
+  .fiche-chiffres {
+    gap: 0.6rem 1.2rem;
+  }
+  .chiffre-valeur {
+    font-size: 1.25rem;
   }
 }

@@ -36,10 +36,28 @@
       <span class="logo-kanji" aria-hidden="true">推し</span>
       <span class="logo-texte">Oshi</span>
     </a>
-    <nav class="menu">
-      <a href="#/">Rechercher</a>
-      <a href="#/liste">Ma liste</a>
-      <a href="#/journal">Mon journal</a>
+    <!-- Le menu. Chaque lien a une petite icône dessinée en SVG (du dessin en code)
+         et un texte. Sur téléphone, ce menu devient une barre d'onglets en bas de l'écran,
+         comme dans une application. -->
+    <nav class="menu" aria-label="Menu principal">
+      <a href="#/" data-page="recherche">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/></svg>
+        <span>Découvrir</span>
+      </a>
+      <a href="#/liste" data-page="liste">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
+        <span>Ma liste</span>
+        <!-- Petite pastille avec le nombre de titres dans la liste (remplie par app.js) -->
+        <b id="pastille-liste" class="pastille" hidden></b>
+      </a>
+      <a href="#/journal" data-page="journal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 0 7.5 23H19v-5"/><path d="M9 8h6"/></svg>
+        <span>Journal</span>
+      </a>
+      <a href="#/statistiques" data-page="stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg>
+        <span>Stats</span>
+      </a>
     </nav>
   </header>
 
@@ -57,7 +75,7 @@
         <div id="mosaique" class="mosaique" aria-hidden="true"></div>
 
         <h1>Garde une trace de tout ce que tu <span class="texte-degrade">regardes et lis</span>.</h1>
-        <p>Recherche un animé ou un manga, note-le, et ajoute-le à ton journal.</p>
+        <p>Découvre des animés et des mangas, note-les, et construis ton journal.</p>
 
         <!--
           Un <form> (formulaire) regroupe la zone de texte et le bouton.
@@ -79,15 +97,24 @@
           </div>
 
           <div class="barre">
-            <input type="search" id="champ-recherche" placeholder="Ex. : Frieren, One Piece…"
+            <!-- La loupe, dessinée en SVG, posée dans le champ -->
+            <svg class="loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="champ-recherche" placeholder="Frieren, One Piece, Berserk…"
                    aria-label="Titre à rechercher" autocomplete="off">
+            <!-- Rappel du raccourci clavier : la touche « / » place le curseur ici -->
+            <kbd class="raccourci" aria-hidden="true">/</kbd>
             <button type="submit">Rechercher</button>
           </div>
+          <p class="astuce">Les résultats s'affichent pendant que tu tapes.</p>
         </form>
       </section>
 
       <!-- Zone où app.js affichera les résultats -->
       <section id="resultats"></section>
+
+      <!-- « Ton espace » : ta liste et tes derniers titres notés (rempli par app.js,
+           seulement si tu as déjà commencé ton journal ou ta liste) -->
+      <section id="mon-espace"></section>
 
       <!-- Les tendances du moment sur AniList (remplies par app.js) -->
       <section id="tendances"></section>
@@ -108,8 +135,15 @@
   </main>
 
   <footer class="site-footer">
-    Données fournies par <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>
+    <p><span class="logo-kanji" aria-hidden="true">推し</span> Ton journal reste dans ce navigateur : pense à l'exporter de temps en temps.</p>
+    <p>Données fournies par <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>
+       · couvertures des tomes par <a href="https://mangadex.org" target="_blank" rel="noopener">MangaDex</a></p>
   </footer>
+
+  <!-- Les petites notifications qui apparaissent en bas de l'écran
+       (« Ajouté à ta liste », « Entrée supprimée — Annuler »…).
+       aria-live : les lecteurs d'écran les lisent à voix haute. -->
+  <div id="notifications" class="notifications" aria-live="polite"></div>
 
   <!-- On charge le JavaScript en dernier, une fois que la page est construite -->
   <script src="app.js"></script>

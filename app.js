@@ -6,7 +6,7 @@
   Le fichier est rangé en parties :
     1. Parler à AniList
     2. Traductions (formats, statuts, genres)
-    3. La recherche
+    3. La page d'accueil : recherche, ton espace, tendances
     4. La fiche d'un animé ou d'un manga
     5. La liste des épisodes (animé)
     6. La liste des tomes et leurs couvertures (manga, via MangaDex)
@@ -100,65 +100,249 @@ function creer(balise, classe, texte) {
 
 
 // ============================================================
-// 3. LA RECHERCHE
+// 3. LA PAGE D'ACCUEIL : RECHERCHE, TON ESPACE, TENDANCES
 // ============================================================
+
+// --- Petites briques réutilisées partout ------------------------------------
+
+// Les icônes du site, dessinées en SVG (un dessin décrit par du code).
+// Chaque icône est une liste de « tracés » (d) dans un carré de 24 × 24.
+const ICONES = {
+  signet: ["M6.5 3.5h11v17l-5.5-4-5.5 4z"],
+  etoile: ["M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"],
+  lecture: ["M8 5.5v13l10-6.5z"],
+  gauche: ["M14.5 6l-6 6 6 6"],
+  droite: ["M9.5 6l6 6-6 6"],
+  grille: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M13 13h7v7h-7z"],
+  lignes: ["M4 6h16", "M4 12h16", "M4 18h16"],
+  croix: ["M6 6l12 12", "M18 6L6 18"],
+};
+
+function creerIcone(nom) {
+  // Les éléments SVG doivent être créés avec leur « espace de noms » (createElementNS)
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("icone");
+  for (const trace of ICONES[nom]) {
+    const chemin = document.createElementNS(ns, "path");
+    chemin.setAttribute("d", trace);
+    svg.appendChild(chemin);
+  }
+  return svg;
+}
+
+// Affiche une petite notification en bas de l'écran pendant quelques secondes.
+// « action » (facultatif) : { texte: "Annuler", quandOnClique: function }
+function notifier(texte, action) {
+  const zone = document.getElementById("notifications");
+  const toast = creer("div", "toast");
+  toast.appendChild(creer("span", "", texte));
+  if (action) {
+    const bouton = creer("button", "toast-action", action.texte);
+    bouton.type = "button";
+    bouton.addEventListener("click", function () {
+      action.quandOnClique();
+      toast.remove();
+    });
+    toast.appendChild(bouton);
+  }
+  zone.appendChild(toast);
+  // Pas plus de 2 notifications à la fois : on enlève les plus anciennes
+  while (zone.children.length > 2) zone.firstElementChild.remove();
+  // Au bout de 5 secondes, la notification s'efface (classe « sortie »), puis disparaît
+  setTimeout(() => toast.classList.add("sortie"), 5000);
+  setTimeout(() => toast.remove(), 5400);
+}
+
+// Des cartes grises qui « brillent » pendant le chargement (squelettes) :
+// la page a déjà sa forme finale, on attend moins longtemps… en apparence !
+function creerSquelettes(nombre, classeConteneur) {
+  const conteneur = creer("div", classeConteneur);
+  for (let i = 0; i < nombre; i++) {
+    const carte = creer("div", "carte squelette");
+    carte.appendChild(creer("div", "squelette-image"));
+    carte.appendChild(creer("div", "squelette-ligne"));
+    carte.appendChild(creer("div", "squelette-ligne courte"));
+    conteneur.appendChild(carte);
+  }
+  return conteneur;
+}
+
+// Ce que TU as fait avec un titre : ta dernière note dans le journal,
+// et s'il est dans ta liste. Sert à décorer les cartes.
+function etatDuTitre(mediaId) {
+  const entrees = lireJournal()
+    .filter(e => e.mediaId === mediaId)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return {
+    dansLeJournal: entrees.length > 0,
+    derniereNote: entrees.length ? entrees[0].note : null,
+    dansLaListe: estDansLaListe(mediaId),
+  };
+}
+
+// --- Les cartes ---------------------------------------------------------------
+// Une carte = couverture + titre + infos. Sur la couverture :
+//   - en haut à gauche, le score AniList (ex. « 86 % ») ;
+//   - en bas à gauche, TA note si le titre est dans ton journal (ex. « ★ 4,5 ») ;
+//   - en haut à droite, un bouton signet pour l'ajouter à ta liste en un clic.
+// « infosPerso » (facultatif) remplace la ligne « 2023 · Série TV ».
+function creerCarte(media, infosPerso) {
+  const carte = creer("div", "carte");
+  carte.dataset.id = media.id;
+
+  const lien = creer("a", "carte-lien");
+  lien.href = "#/" + media.type.toLowerCase() + "/" + media.id;
+
+  const cadre = creer("div", "carte-image");
+  const image = document.createElement("img");
+  image.src = media.coverImage.large;
+  image.alt = "";            // le titre juste en dessous dit déjà de quoi il s'agit
+  image.loading = "lazy";    // l'image ne se charge que quand elle devient visible
+  cadre.appendChild(image);
+
+  if (media.averageScore) {
+    const score = creer("span", "carte-score", media.averageScore + " %");
+    score.title = "Score AniList";
+    cadre.appendChild(score);
+  }
+  const maNote = creer("span", "carte-ma-note");
+  cadre.appendChild(maNote);
+  lien.appendChild(cadre);
+
+  lien.appendChild(creer("p", "carte-titre", titreDe(media)));
+  let infos = infosPerso;
+  if (!infos) {
+    const morceaux = [];
+    if (media.startDate && media.startDate.year) morceaux.push(media.startDate.year);
+    if (media.format) morceaux.push(traduire(FORMATS, media.format));
+    infos = morceaux.length ? morceaux.join(" · ") : (media.type === "ANIME" ? "Animé" : "Manga");
+  }
+  lien.appendChild(creer("p", "carte-infos", infos));
+  carte.appendChild(lien);
+
+  // Le bouton signet. Il est À CÔTÉ du lien (et non dedans) : un bouton
+  // ne doit jamais être placé à l'intérieur d'un lien.
+  const signet = creer("button", "carte-signet");
+  signet.type = "button";
+  signet.appendChild(creerIcone("signet"));
+  signet.addEventListener("click", function () {
+    if (estDansLaListe(media.id)) {
+      retirerDeLaListe(media.id);
+      notifier("Retiré de ta liste", { texte: "Annuler", quandOnClique: function () {
+        ajouterALaListe(media);
+        rafraichirCartes();
+      } });
+    } else {
+      ajouterALaListe(media);
+      notifier("« " + titreDe(media) + " » ajouté à ta liste " + motListe(media.type));
+    }
+    rafraichirCartes();
+  });
+  carte.appendChild(signet);
+
+  // Met la carte en accord avec ton journal et ta liste
+  carte.mettreAJour = function () {
+    const etat = etatDuTitre(media.id);
+    signet.classList.toggle("actif", etat.dansLaListe);
+    signet.setAttribute("aria-pressed", etat.dansLaListe ? "true" : "false");
+    signet.setAttribute("aria-label", (etat.dansLaListe ? "Retirer de ta liste : " : "Ajouter à ta liste : ") + titreDe(media));
+    signet.title = etat.dansLaListe ? "Dans ta liste" : "Ajouter à ta liste " + motListe(media.type);
+    maNote.hidden = !etat.dansLeJournal;
+    maNote.textContent = etat.derniereNote ? "★ " + noteEnChiffres(etat.derniereNote) : "✓ " + (media.type === "ANIME" ? "Vu" : "Lu");
+  };
+  carte.mettreAJour();
+  return carte;
+}
+
+// Remet à jour toutes les cartes visibles (après un ajout à la liste, une note…)
+function rafraichirCartes() {
+  // Sur la page « Ma liste », un titre retiré doit disparaître : on redessine la page
+  if (!document.getElementById("page-liste").hidden) afficherPageListe();
+  document.querySelectorAll(".carte").forEach(function (carte) {
+    if (carte.mettreAJour) carte.mettreAJour();
+  });
+  mettreAJourPastille();
+}
+
+// Une rangée qui défile horizontalement, avec son titre
+// et deux flèches pour la faire défiler à la souris.
+function creerRangee(titre, medias, sousTitre) {
+  const section = creer("section", "bloc-rangee");
+  const entete = creer("div", "entete-rangee");
+  const blocTitre = creer("div");
+  blocTitre.appendChild(creer("h2", "titre-rangee", titre));
+  if (sousTitre) blocTitre.appendChild(creer("p", "sous-titre-rangee", sousTitre));
+  entete.appendChild(blocTitre);
+
+  const rangee = creer("div", "rangee");
+  for (const media of medias) {
+    rangee.appendChild(media.nodeType ? media : creerCarte(media)); // carte déjà faite, ou à fabriquer
+  }
+
+  const fleches = creer("div", "fleches");
+  for (const [sens, nom, etiquette] of [[-1, "gauche", "Défiler vers la gauche"], [1, "droite", "Défiler vers la droite"]]) {
+    const bouton = creer("button", "fleche");
+    bouton.type = "button";
+    bouton.setAttribute("aria-label", etiquette);
+    bouton.appendChild(creerIcone(nom));
+    // scrollBy fait défiler la rangée de presque une largeur d'écran, en douceur
+    bouton.addEventListener("click", function () {
+      rangee.scrollBy({ left: sens * rangee.clientWidth * 0.85, behavior: "smooth" });
+    });
+    fleches.appendChild(bouton);
+  }
+  entete.appendChild(fleches);
+
+  section.appendChild(entete);
+  section.appendChild(rangee);
+  return section;
+}
+
+// --- La recherche ----------------------------------------------------------------
 
 // isAdult: false écarte les titres pour adultes.
 // $search et $type sont des « variables » : on leur donne une valeur au moment de l'envoi.
+const CHAMPS_CARTE = "id type title { romaji english } coverImage { large } format startDate { year } averageScore";
+
 const REQUETE_RECHERCHE = `
   query ($search: String, $type: MediaType) {
-    Page(perPage: 12) {
+    Page(perPage: 18) {
       media(search: $search, type: $type, sort: SEARCH_MATCH, isAdult: false) {
-        id
-        type
-        title { romaji english }
-        coverImage { large }
-        format
-        startDate { year }
+        ${CHAMPS_CARTE}
       }
     }
   }
 `;
 
-// Fabrique une « carte » : couverture + titre + année et format.
-// La carte est un LIEN : cliquer dessus change l'adresse en #/anime/123 ou #/manga/123,
-// et la navigation (dernière partie) affiche alors la fiche correspondante.
-function creerCarte(media) {
-  const carte = creer("a", "carte");
-  carte.href = "#/" + media.type.toLowerCase() + "/" + media.id;
-
-  const image = document.createElement("img");
-  image.src = media.coverImage.large;
-  image.alt = "Couverture de " + titreDe(media);
-  image.loading = "lazy"; // l'image ne se charge que quand elle devient visible
-
-  // Certains titres n'ont pas d'année connue : on affiche « ? » dans ce cas
-  const annee = media.startDate.year || "?";
-
-  carte.appendChild(image);
-  carte.appendChild(creer("p", "carte-titre", titreDe(media)));
-  carte.appendChild(creer("p", "carte-infos", annee + " · " + traduire(FORMATS, media.format)));
-  return carte;
-}
-
 function afficherResultats(resultats, titreRecherche) {
   const zone = document.getElementById("resultats");
   zone.innerHTML = ""; // on vide la zone (anciens résultats)
 
-  zone.appendChild(creer("h2", "titre-rangee", "Résultats pour « " + titreRecherche + " »"));
+  const entete = creer("div", "entete-rangee");
+  entete.appendChild(creer("h2", "titre-rangee", "Résultats pour « " + titreRecherche + " »"));
+  const effacer = creer("button", "bouton-texte", "Effacer");
+  effacer.type = "button";
+  effacer.addEventListener("click", function () {
+    champ.value = "";
+    zone.innerHTML = "";
+    champ.focus();
+  });
+  entete.appendChild(effacer);
+  zone.appendChild(entete);
 
   if (resultats.length === 0) {
     zone.appendChild(creer("p", "message",
-      "Aucun résultat. Vérifie l'orthographe, ou essaie le titre japonais."));
+      "Aucun résultat. Vérifie l'orthographe, essaie le titre japonais, ou change Animé ↔ Manga."));
     return;
   }
 
   const grille = creer("div", "grille");
-
   for (const media of resultats) {
     grille.appendChild(creerCarte(media));
   }
-
   zone.appendChild(grille);
 }
 
@@ -168,16 +352,26 @@ function afficherMessage(zone, texte) {
   zone.appendChild(creer("p", "message", texte));
 }
 
+// Chaque recherche reçoit un numéro. Si on tape vite, plusieurs recherches partent :
+// on n'affiche que la réponse de la DERNIÈRE (les plus anciennes sont ignorées).
+let numeroRecherche = 0;
+
 async function lancerRecherche(texte, type) {
   const zone = document.getElementById("resultats");
-  afficherMessage(zone, "Chargement…");
+  const monNumero = ++numeroRecherche;
+
+  zone.innerHTML = "";
+  zone.appendChild(creer("h2", "titre-rangee", "Recherche de « " + texte + " »…"));
+  zone.appendChild(creerSquelettes(6, "grille"));
 
   // try / catch : on « essaie » le code, et s'il y a une erreur, on l'« attrape »
   // pour afficher un message clair au lieu de laisser la page planter.
   try {
     const donnees = await appelerAniList(REQUETE_RECHERCHE, { search: texte, type: type });
+    if (monNumero !== numeroRecherche) return; // une recherche plus récente est partie entre-temps
     afficherResultats(donnees.Page.media, texte);
   } catch (erreur) {
+    if (monNumero !== numeroRecherche) return;
     console.error(erreur);
     afficherMessage(zone, "Impossible de contacter AniList. Vérifie ta connexion et réessaie.");
   }
@@ -186,21 +380,41 @@ async function lancerRecherche(texte, type) {
 const formulaire = document.getElementById("formulaire-recherche");
 const champ = document.getElementById("champ-recherche");
 
+function typeChoisi() {
+  // On lit quel bouton radio est coché : "ANIME" ou "MANGA"
+  return formulaire.querySelector('input[name="type"]:checked').value;
+}
+
 // addEventListener : « quand il se passe tel événement, exécute cette fonction ».
 // Ici, l'événement « submit » = le formulaire est envoyé (Entrée ou clic sur le bouton).
 formulaire.addEventListener("submit", function (evenement) {
   // Par défaut, envoyer un formulaire recharge la page : on l'en empêche.
   evenement.preventDefault();
+  clearTimeout(minuteurRecherche); // pas besoin d'attendre : on cherche tout de suite
 
   const texte = champ.value.trim(); // .trim() enlève les espaces au début et à la fin
   if (texte === "") {
     champ.focus();
     return;
   }
+  lancerRecherche(texte, typeChoisi());
+});
 
-  // On lit quel bouton radio est coché : "ANIME" ou "MANGA"
-  const type = formulaire.querySelector('input[name="type"]:checked').value;
-  lancerRecherche(texte, type);
+// Recherche instantanée : on attend que la personne arrête de taper
+// pendant 350 millisecondes, puis on cherche (inutile d'interroger AniList à chaque lettre).
+let minuteurRecherche = null;
+champ.addEventListener("input", function () {
+  clearTimeout(minuteurRecherche);
+  const texte = champ.value.trim();
+  if (texte.length === 0) {
+    numeroRecherche++; // annule une recherche éventuellement en cours
+    document.getElementById("resultats").innerHTML = "";
+    return;
+  }
+  if (texte.length < 2) return; // une seule lettre : trop vague
+  minuteurRecherche = setTimeout(function () {
+    lancerRecherche(texte, typeChoisi());
+  }, 350);
 });
 
 // Quand on change Animé ↔ Manga alors qu'un titre est déjà tapé,
@@ -213,57 +427,154 @@ for (const bouton of formulaire.querySelectorAll('input[name="type"]')) {
   });
 }
 
+// Raccourci clavier : « / » place le curseur dans la recherche, depuis n'importe quelle page
+// (sauf si on est déjà en train d'écrire quelque part).
+document.addEventListener("keydown", function (evenement) {
+  const ecrit = evenement.target.closest("input, textarea, select, [contenteditable]");
+  if (evenement.key === "/" && !ecrit && !evenement.ctrlKey && !evenement.metaKey) {
+    evenement.preventDefault();
+    if (location.hash !== "#/" && location.hash !== "") location.hash = "#/";
+    champ.focus();
+    champ.scrollIntoView({ block: "center" });
+  }
+  // Échap vide la recherche
+  if (evenement.key === "Escape" && evenement.target === champ) {
+    champ.value = "";
+    champ.dispatchEvent(new Event("input"));
+  }
+});
 
-// --- Les tendances du moment (page d'accueil) -------------------------------
-// Une seule requête, mais deux listes : GraphQL permet de donner un « surnom »
-// à chaque morceau (animes: … et mangas: …) pour en demander plusieurs d'un coup.
-const REQUETE_TENDANCES = `
-  query {
-    animes: Page(perPage: 12) {
-      media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
-        id type title { romaji english } coverImage { large } format startDate { year }
-      }
+
+// --- Ton espace : ta liste et tes derniers titres -------------------------------
+// Seulement si tu as déjà commencé : sinon, on n'affiche rien.
+// Les éléments du journal et de la liste ne sont pas des réponses d'AniList :
+// on les « déguise » en objets media pour pouvoir réutiliser creerCarte.
+function commeUnMedia(element) {
+  return {
+    id: element.mediaId,
+    type: element.type,
+    title: { english: element.titre },
+    coverImage: { large: element.couverture, extraLarge: element.couverture },
+  };
+}
+
+function afficherMonEspace() {
+  const zone = document.getElementById("mon-espace");
+  zone.innerHTML = "";
+  const journal = lireJournal();
+  const liste = lireListe();
+  if (journal.length === 0 && liste.length === 0) return;
+
+  const entete = creer("div", "espace-entete");
+  entete.appendChild(creer("h2", "espace-titre", "Ton espace"));
+  const chiffres = creer("p", "espace-chiffres");
+  const cetteAnnee = journal.filter(e => e.date.startsWith(String(new Date().getFullYear()))).length;
+  chiffres.textContent = accorder(journal.length, "entrée", "entrées") + " dans ton journal · " +
+    cetteAnnee + " cette année · " + accorder(liste.length, "titre", "titres") + " dans ta liste";
+  entete.appendChild(chiffres);
+  const lienStats = creer("a", "bouton-texte", "Voir mes stats →");
+  lienStats.href = "#/statistiques";
+  entete.appendChild(lienStats);
+  zone.appendChild(entete);
+
+  if (liste.length) {
+    const elements = [...liste].sort((a, b) => b.ajouteLe.localeCompare(a.ajouteLe)).slice(0, 15);
+    zone.appendChild(creerRangee("Dans ta liste", elements.map(commeUnMedia), "Ce que tu as prévu de regarder ou de lire"));
+  }
+
+  if (journal.length) {
+    // Les titres de tes dernières entrées, chacun une seule fois
+    const vus = new Set();
+    const recents = [];
+    for (const entree of trierEntrees([...journal])) {
+      if (vus.has(entree.mediaId)) continue;
+      vus.add(entree.mediaId);
+      recents.push(entree);
+      if (recents.length === 15) break;
     }
-    mangas: Page(perPage: 12) {
-      media(type: MANGA, sort: TRENDING_DESC, isAdult: false) {
-        id type title { romaji english } coverImage { large } format startDate { year }
-      }
+    const cartes = recents.map(e => creerCarte(commeUnMedia(e), dateLisible(e.date)));
+    zone.appendChild(creerRangee("Récemment dans ton journal", cartes));
+  }
+}
+
+
+// --- Les rangées de découverte (page d'accueil) ------------------------------
+// Une seule requête, mais plusieurs listes : GraphQL permet de donner un « surnom »
+// à chaque morceau (animes: … mangas: …) pour en demander plusieurs d'un coup.
+
+// La saison d'animés en cours (AniList découpe l'année en 4 saisons)
+function saisonActuelle() {
+  const maintenant = new Date();
+  const saisons = [["WINTER", "Hiver"], ["SPRING", "Printemps"], ["SUMMER", "Été"], ["FALL", "Automne"]];
+  const [code, nom] = saisons[Math.floor(maintenant.getMonth() / 3)];
+  return { code: code, nom: nom, annee: maintenant.getFullYear() };
+}
+
+const REQUETE_TENDANCES = `
+  query ($saison: MediaSeason, $annee: Int) {
+    animes: Page(perPage: 15) {
+      media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { ${CHAMPS_CARTE} }
+    }
+    saison: Page(perPage: 15) {
+      media(type: ANIME, season: $saison, seasonYear: $annee, sort: POPULARITY_DESC, isAdult: false) { ${CHAMPS_CARTE} }
+    }
+    mangas: Page(perPage: 15) {
+      media(type: MANGA, sort: TRENDING_DESC, isAdult: false) { ${CHAMPS_CARTE} }
+    }
+    classiquesAnimes: Page(perPage: 15) {
+      media(type: ANIME, sort: SCORE_DESC, isAdult: false, popularity_greater: 150000) { ${CHAMPS_CARTE} }
+    }
+    classiquesMangas: Page(perPage: 15) {
+      media(type: MANGA, sort: SCORE_DESC, isAdult: false, popularity_greater: 40000) { ${CHAMPS_CARTE} }
     }
   }
 `;
 
 async function afficherTendances() {
+  const zone = document.getElementById("tendances");
+  // En attendant la réponse : deux rangées de squelettes
+  for (const titre of ["Tendances animés", "Cette saison"]) {
+    const bloc = creer("section", "bloc-rangee");
+    bloc.appendChild(creer("h2", "titre-rangee", titre));
+    bloc.appendChild(creerSquelettes(8, "rangee"));
+    zone.appendChild(bloc);
+  }
+
+  const saison = saisonActuelle();
   let donnees;
   try {
-    donnees = await appelerAniList(REQUETE_TENDANCES, {});
+    donnees = await appelerAniList(REQUETE_TENDANCES, { saison: saison.code, annee: saison.annee });
   } catch (erreur) {
     console.warn("Tendances indisponibles :", erreur);
+    zone.innerHTML = "";
     return; // pas grave : l'accueil reste utilisable sans elles
   }
+  zone.innerHTML = "";
   const animes = donnees.animes.media;
   const mangas = donnees.mangas.media;
 
   // 1) La mosaïque décorative derrière le titre : animés et mangas mélangés
   const mosaique = document.getElementById("mosaique");
-  const melange = [];
   for (let i = 0; i < 12; i++) {
-    if (animes[i]) melange.push(animes[i]);
-    if (mangas[i]) melange.push(mangas[i]);
-  }
-  for (const media of melange) {
-    const image = document.createElement("img");
-    image.src = media.coverImage.large;
-    image.alt = "";
-    mosaique.appendChild(image);
+    for (const media of [animes[i], mangas[i]]) {
+      if (!media) continue;
+      const image = document.createElement("img");
+      image.src = media.coverImage.large;
+      image.alt = "";
+      mosaique.appendChild(image);
+    }
   }
 
-  // 2) Deux rangées de cartes qui défilent horizontalement
-  const zone = document.getElementById("tendances");
-  for (const [titre, liste] of [["Animés du moment", animes], ["Mangas du moment", mangas]]) {
-    zone.appendChild(creer("h2", "titre-rangee", titre));
-    const rangee = creer("div", "rangee");
-    for (const media of liste) rangee.appendChild(creerCarte(media));
-    zone.appendChild(rangee);
+  // 2) Les rangées de cartes qui défilent horizontalement
+  const rangees = [
+    ["Tendances animés", animes, "Ce que tout le monde regarde en ce moment"],
+    [saison.nom + " " + saison.annee, donnees.saison.media, "Les animés de la saison en cours"],
+    ["Tendances mangas", mangas, "Ce que tout le monde lit en ce moment"],
+    ["Incontournables : animés", donnees.classiquesAnimes.media, "Les mieux notés sur AniList"],
+    ["Incontournables : mangas", donnees.classiquesMangas.media, "Les mieux notés sur AniList"],
+  ];
+  for (const [titre, liste, sousTitre] of rangees) {
+    if (liste.length) zone.appendChild(creerRangee(titre, liste, sousTitre));
   }
 }
 
@@ -301,9 +612,41 @@ const REQUETE_FICHE = `
       siteUrl
       studios(isMain: true) { nodes { name } }
       staff(perPage: 10, sort: RELEVANCE) { edges { role node { name { full } } } }
+      trailer { id site }
+      popularity
+      characters(sort: [ROLE, RELEVANCE, ID], perPage: 12) {
+        edges { role node { id name { full } image { medium } } }
+      }
+      relations {
+        edges { relationType node { ${CHAMPS_CARTE} isAdult } }
+      }
+      recommendations(sort: RATING_DESC, perPage: 15) {
+        nodes { mediaRecommendation { ${CHAMPS_CARTE} isAdult } }
+      }
     }
   }
 `;
+
+// Les liens entre deux œuvres (suite, préquelle…), en français, dans l'ordre où on les affiche
+const RELATIONS = {
+  PREQUEL: "Préquelle", SEQUEL: "Suite", PARENT: "Série principale", SIDE_STORY: "Histoire parallèle",
+  SPIN_OFF: "Spin-off", ADAPTATION: "Adaptation", SOURCE: "Œuvre originale", ALTERNATIVE: "Autre version",
+  SUMMARY: "Résumé", COMPILATION: "Compilation", CONTAINS: "Contient", CHARACTER: "Mêmes personnages", OTHER: "Autre",
+};
+
+const ROLES = { MAIN: "Principal", SUPPORTING: "Secondaire", BACKGROUND: "Figurant" };
+
+// La couleur principale d'une couverture, donnée par AniList (ex. "#e4a15d").
+// On vérifie qu'elle a bien la forme d'une couleur avant de s'en servir.
+function teinteDe(media) {
+  const couleur = media.coverImage.color;
+  return /^#[0-9a-f]{6}$/i.test(couleur || "") ? couleur : null;
+}
+
+// 1234567 → « 1,2 M » ; 45600 → « 45,6 k » (nombres compacts à la française)
+function nombreCompact(nombre) {
+  return new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(nombre);
+}
 
 // AniList écrit le résumé avec quelques balises HTML (<br>, <i>…).
 // On les transforme en texte simple : les <br> deviennent des retours à la ligne,
@@ -356,13 +699,19 @@ function afficherFiche(media) {
   const page = document.getElementById("page-fiche");
   page.innerHTML = "";
 
+  // La couleur de la couverture teinte toute la fiche (lueurs, bannière de secours) :
+  // chaque titre a ainsi sa propre ambiance. On la range dans une variable CSS.
+  const teinte = teinteDe(media);
+  if (teinte) page.style.setProperty("--teinte", teinte);
+  else page.style.removeProperty("--teinte");
+
   // --- La bannière (grande image en haut). Si le titre n'en a pas,
   //     on fait un dégradé avec la couleur principale de la couverture.
   const banniere = creer("div", "banniere");
   if (media.bannerImage) {
     banniere.style.backgroundImage = "url(" + JSON.stringify(media.bannerImage) + ")";
   } else {
-    banniere.style.background = "linear-gradient(135deg, " + (media.coverImage.color || "#2a323b") + ", var(--fond))";
+    banniere.classList.add("sans-image");
   }
   page.appendChild(banniere);
 
@@ -399,6 +748,29 @@ function afficherFiche(media) {
     colonneDroite.appendChild(creer("p", "fiche-titre-original", media.title.native));
   }
 
+  // Les chiffres clés en grand : score et nombre de membres AniList
+  const chiffres = creer("div", "fiche-chiffres");
+  if (media.averageScore) {
+    const score = creer("div", "chiffre");
+    score.appendChild(creer("span", "chiffre-valeur", media.averageScore + " %"));
+    score.appendChild(creer("span", "chiffre-nom", "Score AniList"));
+    chiffres.appendChild(score);
+  }
+  if (media.popularity) {
+    const membres = creer("div", "chiffre");
+    membres.appendChild(creer("span", "chiffre-valeur", nombreCompact(media.popularity)));
+    membres.appendChild(creer("span", "chiffre-nom", "membres l'ont suivi"));
+    chiffres.appendChild(membres);
+  }
+  const etat = etatDuTitre(media.id);
+  if (etat.dansLeJournal) {
+    const toi = creer("div", "chiffre chiffre-toi");
+    toi.appendChild(creer("span", "chiffre-valeur", etat.derniereNote ? "★ " + noteEnChiffres(etat.derniereNote) : "✓"));
+    toi.appendChild(creer("span", "chiffre-nom", "ta note"));
+    chiffres.appendChild(toi);
+  }
+  if (chiffres.children.length) colonneDroite.appendChild(chiffres);
+
   // Les genres, sous forme de petites étiquettes
   const genres = creer("ul", "genres");
   for (const genre of media.genres) {
@@ -406,19 +778,71 @@ function afficherFiche(media) {
   }
   colonneDroite.appendChild(genres);
 
+  // --- La barre d'actions : noter, liste, bande-annonce
+  const actions = creer("div", "fiche-actions");
+  const panneau = creerPanneauJournal(media); // fabriqué maintenant, placé un peu plus bas
+  const noter = creer("button", "bouton-principal bouton-icone");
+  noter.type = "button";
+  noter.appendChild(creerIcone("etoile"));
+  noter.append(media.type === "ANIME" ? "Noter / J'ai vu" : "Noter / J'ai lu");
+  noter.addEventListener("click", function () {
+    // On fait défiler jusqu'au panneau et on place le clavier sur la première étoile
+    panneau.scrollIntoView({ behavior: "smooth", block: "center" });
+    panneau.classList.remove("eclair");
+    void panneau.offsetWidth; // petite astuce pour pouvoir rejouer l'animation
+    panneau.classList.add("eclair");
+    panneau.querySelector(".moitie").focus({ preventScroll: true });
+  });
+  actions.appendChild(noter);
+
   // Le bouton « + À voir » / « + À lire » (partie 9)
   const boutonListe = creerBoutonListe(media);
-  colonneDroite.appendChild(boutonListe);
+  panneau.boutonListe = boutonListe; // noter un titre le retire de la liste : le panneau mettra le bouton à jour
+  actions.appendChild(boutonListe);
 
-  // Le panneau « Noter et ajouter à mon journal » (partie 7).
-  // On lui passe le bouton : noter un titre le retire de la liste, il faudra alors le mettre à jour.
-  colonneDroite.appendChild(creerPanneauJournal(media, boutonListe));
+  const bandeAnnonce = adresseBandeAnnonce(media);
+  if (bandeAnnonce) {
+    const lien = creer("a", "bouton-liste bouton-icone");
+    lien.href = bandeAnnonce;
+    lien.target = "_blank";
+    lien.rel = "noopener";
+    lien.appendChild(creerIcone("lecture"));
+    lien.append("Bande-annonce");
+    actions.appendChild(lien);
+  }
+  colonneDroite.appendChild(actions);
 
+  // Le panneau « Noter et ajouter à mon journal » (partie 7)
+  colonneDroite.appendChild(panneau);
+
+  // Le résumé, replié s'il est long (bouton « Lire la suite »)
   colonneDroite.appendChild(creer("h2", "", "Résumé"));
-  colonneDroite.appendChild(creer("p", "resume", nettoyerResume(media.description)));
+  const resume = creer("p", "resume", nettoyerResume(media.description));
+  colonneDroite.appendChild(resume);
   colonneDroite.appendChild(creer("p", "note-langue", "Résumé fourni en anglais par AniList."));
 
-  // La zone de la liste des épisodes ou des tomes, sous le résumé
+  // Les personnages principaux
+  const personnages = media.characters.edges.filter(e => e.node.image && e.node.image.medium);
+  if (personnages.length) {
+    colonneDroite.appendChild(creer("h2", "", "Personnages"));
+    const rangee = creer("div", "personnages");
+    for (const lien of personnages) {
+      const fig = creer("figure", "personnage");
+      const image = document.createElement("img");
+      image.src = lien.node.image.medium;
+      image.alt = "";
+      image.loading = "lazy";
+      fig.appendChild(image);
+      const legende = creer("figcaption");
+      legende.appendChild(creer("span", "personnage-nom", lien.node.name.full));
+      legende.appendChild(creer("span", "personnage-role", traduire(ROLES, lien.role)));
+      fig.appendChild(legende);
+      rangee.appendChild(fig);
+    }
+    colonneDroite.appendChild(rangee);
+  }
+
+  // La zone de la liste des épisodes ou des tomes
   const zoneListe = creer("section", "zone-liste");
   colonneDroite.appendChild(zoneListe);
 
@@ -426,19 +850,74 @@ function afficherFiche(media) {
   corps.appendChild(colonneDroite);
   page.appendChild(corps);
 
+  // --- En bas, sur toute la largeur : les œuvres liées et les recommandations
+  const liees = media.relations.edges
+    .filter(e => !e.node.isAdult && (e.node.type === "ANIME" || e.node.type === "MANGA"))
+    .sort((a, b) => Object.keys(RELATIONS).indexOf(a.relationType) - Object.keys(RELATIONS).indexOf(b.relationType));
+  if (liees.length) {
+    const cartes = liees.map(e => creerCarte(e.node, traduire(RELATIONS, e.relationType) + " · " +
+      (e.node.type === "ANIME" ? "Animé" : "Manga")));
+    page.appendChild(creerRangee("Dans le même univers", cartes, "Suites, préquelles, adaptations…"));
+  }
+
+  const recommandations = media.recommendations.nodes
+    .map(n => n.mediaRecommendation)
+    .filter(m => m && !m.isAdult);
+  if (recommandations.length) {
+    page.appendChild(creerRangee("Si tu as aimé, tu aimeras…", recommandations, "Recommandé par les membres d'AniList"));
+  }
+
   if (media.type === "ANIME") {
     afficherEpisodes(zoneListe, media);
   } else {
     afficherTomes(zoneListe, media); // va chercher les couvertures chez MangaDex
   }
 
+  // Le résumé est-il trop long ? On ne le sait qu'une fois affiché (il faut mesurer sa hauteur)
+  requestAnimationFrame(function () {
+    resume.classList.add("replie");
+    if (resume.scrollHeight <= resume.clientHeight + 4) {
+      resume.classList.remove("replie"); // assez court : rien à replier
+      return;
+    }
+    const suite = creer("button", "bouton-lien", "Lire la suite");
+    suite.type = "button";
+    suite.setAttribute("aria-expanded", "false");
+    suite.addEventListener("click", function () {
+      const replie = resume.classList.toggle("replie");
+      suite.textContent = replie ? "Lire la suite" : "Réduire";
+      suite.setAttribute("aria-expanded", replie ? "false" : "true");
+    });
+    resume.after(suite);
+  });
+
   // Le titre de l'onglet du navigateur
   document.title = titreDe(media) + " — Oshi";
 }
 
+// L'adresse de la bande-annonce (YouTube ou Dailymotion), ou null s'il n'y en a pas
+function adresseBandeAnnonce(media) {
+  const bande = media.trailer;
+  if (!bande || !/^[\w-]+$/.test(bande.id || "")) return null; // un identifiant simple, sinon on ignore
+  if (bande.site === "youtube") return "https://www.youtube.com/watch?v=" + bande.id;
+  if (bande.site === "dailymotion") return "https://www.dailymotion.com/video/" + bande.id;
+  return null;
+}
+
 async function ouvrirFiche(id) {
   const page = document.getElementById("page-fiche");
-  afficherMessage(page, "Chargement de la fiche…");
+  page.innerHTML = "";
+  page.style.removeProperty("--teinte");
+  // Un squelette de fiche pendant le chargement : bannière, couverture, lignes grises
+  page.appendChild(creer("div", "banniere sans-image"));
+  const squelette = creer("div", "fiche fiche-squelette");
+  squelette.appendChild(creer("div", "squelette-image"));
+  const lignes = creer("div", "fiche-droite");
+  for (const classe of ["squelette-ligne titre", "squelette-ligne", "squelette-ligne courte"]) {
+    lignes.appendChild(creer("div", classe));
+  }
+  squelette.appendChild(lignes);
+  page.appendChild(squelette);
   window.scrollTo(0, 0); // on remonte en haut de la page
 
   try {
@@ -854,7 +1333,8 @@ function creerEtoiles(quandOnChange, noteDeDepart) {
 }
 
 // --- Le panneau de la fiche -------------------------------------------------
-function creerPanneauJournal(media, boutonListe) {
+// (Le bouton de liste de la fiche est rangé plus tard dans panneau.boutonListe.)
+function creerPanneauJournal(media) {
   const panneau = creer("section", "panneau-journal");
   panneau.appendChild(creer("h2", "", "Noter et ajouter à mon journal"));
 
@@ -930,7 +1410,8 @@ function creerPanneauJournal(media, boutonListe) {
     // Comme sur Letterboxd : un titre noté quitte la liste « À voir / À lire »
     const etaitDansLaListe = estDansLaListe(media.id);
     retirerDeLaListe(media.id);
-    boutonListe.mettreAJour();
+    if (panneau.boutonListe) panneau.boutonListe.mettreAJour();
+    mettreAJourPastille();
 
     // On remet le formulaire à zéro et on met à jour l'historique
     note = 0;
@@ -941,6 +1422,7 @@ function creerPanneauJournal(media, boutonListe) {
     confirmation.textContent = etaitDansLaListe
       ? "✓ Ajouté à ton journal, et retiré de ta liste " + motListe(media.type)
       : "✓ Ajouté à ton journal";
+    notifier("✓ « " + titreDe(media) + " » est dans ton journal");
     afficherHistorique(historique, media.id);
   });
 
@@ -985,12 +1467,50 @@ function afficherHistorique(zone, mediaId) {
 // En haut : un filtre Tout / Animés / Mangas, et les boutons Exporter / Importer.
 
 let filtreJournal = "TOUT"; // "TOUT", "ANIME" ou "MANGA"
+let rechercheJournal = "";  // le texte tapé dans « Chercher dans ton journal »
+
+// La vue choisie : "liste" (lignes détaillées) ou "affiches" (grille de couvertures).
+// On s'en souvient d'une visite à l'autre.
+function vueJournal() {
+  return localStorage.getItem("oshi-vue-journal") || "liste";
+}
 
 // Trie : date la plus récente d'abord ; à date égale, la dernière ajoutée d'abord
 function trierEntrees(entrees) {
   return entrees.sort(function (a, b) {
     return b.date.localeCompare(a.date) || (b.ajouteLe || "").localeCompare(a.ajouteLe || "");
   });
+}
+
+// Pour chercher sans se soucier des majuscules ni des accents : « Frièren » = « frieren »
+function simplifier(texte) {
+  return texte.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+// Fabrique des « pilules » (boutons radio) : Tout / Animés / Mangas, Liste / Affiches…
+function creerPilules(nom, options, valeurCochee, quandOnChange, classe) {
+  const groupe = creer("div", "choix-type " + (classe || ""));
+  for (const [valeur, texte, icone] of options) {
+    const etiquette = document.createElement("label");
+    const bouton = document.createElement("input");
+    bouton.type = "radio";
+    bouton.name = nom;
+    bouton.value = valeur;
+    bouton.checked = (valeur === valeurCochee);
+    bouton.addEventListener("change", function () { quandOnChange(valeur); });
+    etiquette.appendChild(bouton);
+    const span = creer("span", icone ? "pilule-icone" : "");
+    if (icone) {
+      span.appendChild(creerIcone(icone));
+      span.appendChild(creer("b", "pilule-texte", texte)); // texte caché sur téléphone (l'icône suffit)
+      span.title = texte;
+    } else {
+      span.append(texte);
+    }
+    etiquette.appendChild(span);
+    groupe.appendChild(etiquette);
+  }
+  return groupe;
 }
 
 function afficherPageJournal() {
@@ -1005,9 +1525,9 @@ function afficherPageJournal() {
   blocTitre.appendChild(creer("h1", "journal-titre", "Mon journal"));
   const nbAnimes = toutes.filter(e => e.type === "ANIME").length;
   blocTitre.appendChild(creer("p", "journal-stats",
-    toutes.length + (toutes.length > 1 ? " entrées" : " entrée") +
-    " · " + nbAnimes + " animé" + (nbAnimes > 1 ? "s" : "") +
-    " · " + (toutes.length - nbAnimes) + " manga" + (toutes.length - nbAnimes > 1 ? "s" : "")));
+    accorder(toutes.length, "entrée", "entrées") + " · " +
+    accorder(nbAnimes, "animé", "animés") + " · " +
+    accorder(toutes.length - nbAnimes, "manga", "mangas")));
   entete.appendChild(blocTitre);
   const boutonsEntete = creerBoutonsSauvegarde();
   // Lien vers la page des statistiques (partie 10), placé avant Exporter / Importer
@@ -1017,66 +1537,114 @@ function afficherPageJournal() {
   entete.appendChild(boutonsEntete);
   page.appendChild(entete);
 
-  // Message affiché après un import ou une suppression
+  // Message affiché après un import
   const message = creer("p", "confirmation journal-message");
   message.setAttribute("role", "status");
   page.appendChild(message);
 
   if (toutes.length === 0) {
     const vide = creer("div", "journal-vide");
-    vide.appendChild(creer("p", "", "Ton journal est vide pour l'instant."));
-    const lien = creer("a", "bouton-principal", "Rechercher un titre");
+    vide.appendChild(creer("p", "vide-grand", "📖"));
+    vide.appendChild(creer("p", "", "Ton journal est vide pour l'instant. Ouvre la fiche d'un titre et clique sur « Noter » pour commencer."));
+    const lien = creer("a", "bouton-principal", "Découvrir des titres");
     lien.href = "#/";
     vide.appendChild(lien);
     page.appendChild(vide);
     return;
   }
 
-  // --- Le filtre Tout / Animés / Mangas (mêmes « pilules » que la recherche)
-  const filtre = creer("div", "choix-type choix-filtre");
-  for (const [valeur, texte] of [["TOUT", "Tout"], ["ANIME", "Animés"], ["MANGA", "Mangas"]]) {
-    const etiquette = document.createElement("label");
-    const bouton = document.createElement("input");
-    bouton.type = "radio";
-    bouton.name = "filtre-journal";
-    bouton.value = valeur;
-    bouton.checked = (valeur === filtreJournal);
-    bouton.addEventListener("change", function () {
-      filtreJournal = valeur;
-      afficherPageJournal();
-    });
-    etiquette.appendChild(bouton);
-    etiquette.appendChild(creer("span", "", texte));
-    filtre.appendChild(etiquette);
-  }
-  page.appendChild(filtre);
+  // --- La barre d'outils : filtre, recherche, choix de la vue
+  const outils = creer("div", "barre-outils");
+  outils.appendChild(creerPilules("filtre-journal",
+    [["TOUT", "Tout"], ["ANIME", "Animés"], ["MANGA", "Mangas"]],
+    filtreJournal, function (valeur) { filtreJournal = valeur; dessinerEntrees(); }, "choix-filtre"));
 
-  const entrees = trierEntrees(toutes.filter(e => filtreJournal === "TOUT" || e.type === filtreJournal));
-  if (entrees.length === 0) {
-    page.appendChild(creer("p", "message", "Aucune entrée dans cette catégorie."));
-    return;
-  }
+  const chercher = document.createElement("input");
+  chercher.type = "search";
+  chercher.className = "champ-filtre";
+  chercher.placeholder = "Chercher dans ton journal…";
+  chercher.setAttribute("aria-label", "Chercher un titre dans ton journal");
+  chercher.value = rechercheJournal;
+  chercher.addEventListener("input", function () {
+    rechercheJournal = chercher.value;
+    dessinerEntrees(); // on ne redessine que la liste : le champ garde le curseur
+  });
+  outils.appendChild(chercher);
 
-  // --- La liste, avec un intertitre à chaque nouveau mois
-  let moisPrecedent = "";
-  let liste = null;
-  for (const entree of entrees) {
-    const mois = entree.date.slice(0, 7); // "2026-12"
-    if (mois !== moisPrecedent) {
-      moisPrecedent = mois;
-      const [annee, numeroMois] = mois.split("-").map(Number);
-      const nomMois = new Date(annee, numeroMois - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-      // « décembre 2026 » → « Décembre 2026 »
-      page.appendChild(creer("h2", "journal-mois", nomMois.charAt(0).toUpperCase() + nomMois.slice(1)));
-      liste = creer("ul", "journal-liste");
-      page.appendChild(liste);
+  outils.appendChild(creerPilules("vue-journal",
+    [["liste", "Liste", "lignes"], ["affiches", "Affiches", "grille"]],
+    vueJournal(), function (valeur) { localStorage.setItem("oshi-vue-journal", valeur); dessinerEntrees(); }, "choix-vue"));
+  page.appendChild(outils);
+
+  const zoneEntrees = creer("div", "zone-entrees");
+  page.appendChild(zoneEntrees);
+
+  // Dessine les entrées qui correspondent au filtre et à la recherche
+  function dessinerEntrees() {
+    zoneEntrees.innerHTML = "";
+    const cherche = simplifier(rechercheJournal.trim());
+    const entrees = trierEntrees(lireJournal().filter(e =>
+      (filtreJournal === "TOUT" || e.type === filtreJournal) &&
+      (cherche === "" || simplifier(e.titre).includes(cherche) || simplifier(e.avis || "").includes(cherche))));
+
+    if (entrees.length === 0) {
+      zoneEntrees.appendChild(creer("p", "message", cherche ? "Aucune entrée ne correspond à « " + rechercheJournal.trim() + " »." : "Aucune entrée dans cette catégorie."));
+      return;
     }
-    liste.appendChild(creerLigneJournal(entree, message));
+
+    const affiches = vueJournal() === "affiches";
+    // Un intertitre à chaque nouveau mois
+    let moisPrecedent = "";
+    let conteneur = null;
+    for (const entree of entrees) {
+      const mois = entree.date.slice(0, 7); // "2026-12"
+      if (mois !== moisPrecedent) {
+        moisPrecedent = mois;
+        const [annee, numeroMois] = mois.split("-").map(Number);
+        const nomMois = new Date(annee, numeroMois - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+        // « décembre 2026 » → « Décembre 2026 »
+        zoneEntrees.appendChild(creer("h2", "journal-mois", nomMois.charAt(0).toUpperCase() + nomMois.slice(1)));
+        conteneur = creer("ul", affiches ? "journal-affiches" : "journal-liste");
+        zoneEntrees.appendChild(conteneur);
+      }
+      conteneur.appendChild(affiches ? creerAfficheJournal(entree) : creerLigneJournal(entree));
+    }
   }
+  dessinerEntrees();
+}
+
+// Vue « affiches » : la couverture, tes étoiles et le jour, comme le carnet de Letterboxd
+function creerAfficheJournal(entree) {
+  const element = creer("li", "affiche");
+  const lien = creer("a", "affiche-lien");
+  lien.href = "#/" + entree.type.toLowerCase() + "/" + entree.mediaId;
+  lien.title = entree.titre + " — " + dateLisible(entree.date);
+  const cadre = creer("div", "carte-image");
+  if (entree.couverture) {
+    const image = document.createElement("img");
+    image.src = entree.couverture;
+    image.alt = entree.titre;
+    image.loading = "lazy";
+    cadre.appendChild(image);
+  } else {
+    cadre.appendChild(creer("span", "affiche-sans-image", entree.titre));
+  }
+  cadre.appendChild(creer("span", "affiche-jour", String(Number(entree.date.slice(8, 10)))));
+  lien.appendChild(cadre);
+  lien.appendChild(entree.note
+    ? creer("span", "historique-etoiles affiche-note", etoilesEnTexte(entree.note))
+    : creer("span", "historique-sans-note affiche-note", "Sans note"));
+  if (entree.avis) {
+    const bulle = creer("span", "affiche-avis", "💬");
+    bulle.title = "Avec un avis";
+    lien.appendChild(bulle);
+  }
+  element.appendChild(lien);
+  return element;
 }
 
 // Une ligne du journal : jour, couverture, titre, étoiles, avis, boutons
-function creerLigneJournal(entree, message) {
+function creerLigneJournal(entree) {
   const ligne = creer("li", "journal-ligne");
   const adresseFiche = "#/" + entree.type.toLowerCase() + "/" + entree.mediaId;
 
@@ -1122,11 +1690,20 @@ function creerLigneJournal(entree, message) {
   const boutonSupprimer = creer("button", "bouton-texte danger", "Supprimer");
   boutonSupprimer.type = "button";
   boutonSupprimer.addEventListener("click", function () {
-    // confirm() affiche une boîte « OK / Annuler » du navigateur
-    if (!confirm("Supprimer cette entrée du " + dateLisible(entree.date) + " pour « " + entree.titre + " » ?")) return;
+    // Pas de question « Êtes-vous sûr ? » : on supprime tout de suite,
+    // mais la notification propose « Annuler » pendant quelques secondes.
     enregistrerJournal(lireJournal().filter(e => e.id !== entree.id)); // on garde toutes les AUTRES entrées
     afficherPageJournal();
-    document.querySelector(".journal-message").textContent = "Entrée supprimée.";
+    notifier("Entrée supprimée : « " + entree.titre + " »", {
+      texte: "Annuler",
+      quandOnClique: function () {
+        const entrees = lireJournal();
+        if (!entrees.some(e => e.id === entree.id)) entrees.push(entree); // on la remet
+        enregistrerJournal(entrees);
+        afficherPageJournal();
+        notifier("✓ Entrée restaurée");
+      },
+    });
   });
   actions.appendChild(boutonModifier);
   actions.appendChild(boutonSupprimer);
@@ -1194,7 +1771,7 @@ function creerFormulaireModification(entree) {
       enregistrerJournal(entrees);
     }
     afficherPageJournal();
-    document.querySelector(".journal-message").textContent = "✓ Entrée modifiée.";
+    notifier("✓ Entrée modifiée");
   });
 
   setTimeout(() => champAvis.focus(), 0); // place le curseur dans l'avis
@@ -1364,7 +1941,7 @@ function ajouterALaListe(media) {
     mediaId: media.id,
     type: media.type,
     titre: titreDe(media),
-    couverture: media.coverImage.extraLarge,
+    couverture: media.coverImage.extraLarge || media.coverImage.large,
     ajouteLe: new Date().toISOString(),
   });
   enregistrerListe(liste);
@@ -1372,6 +1949,14 @@ function ajouterALaListe(media) {
 
 function retirerDeLaListe(mediaId) {
   enregistrerListe(lireListe().filter(element => element.mediaId !== mediaId));
+}
+
+// La pastille du menu « Ma liste » : le nombre de titres qu'elle contient
+function mettreAJourPastille() {
+  const pastille = document.getElementById("pastille-liste");
+  const nombre = lireListe().length;
+  pastille.hidden = nombre === 0;
+  pastille.textContent = nombre > 99 ? "99+" : String(nombre);
 }
 
 // « À voir » pour un animé, « À lire » pour un manga
@@ -1397,13 +1982,15 @@ function elementListeValide(brut) {
 // --- Le bouton de la fiche ---------------------------------------------------
 // Un seul bouton qui bascule : « + À voir » ↔ « ✓ Dans ta liste À voir ».
 function creerBoutonListe(media) {
-  const bouton = creer("button", "bouton-liste");
+  const bouton = creer("button", "bouton-liste bouton-icone");
   bouton.type = "button";
 
   // Met le texte et l'apparence du bouton en accord avec la liste
   bouton.mettreAJour = function () {
     const dedans = estDansLaListe(media.id);
-    bouton.textContent = dedans ? "✓ Dans ta liste " + motListe(media.type) : "+ " + motListe(media.type);
+    bouton.textContent = "";
+    bouton.appendChild(creerIcone("signet"));
+    bouton.append(dedans ? "Dans ta liste " + motListe(media.type) : motListe(media.type));
     bouton.classList.toggle("actif", dedans);
     // aria-pressed : indique aux lecteurs d'écran que c'est un bouton « enfoncé » ou non
     bouton.setAttribute("aria-pressed", dedans ? "true" : "false");
@@ -1413,10 +2000,13 @@ function creerBoutonListe(media) {
   bouton.addEventListener("click", function () {
     if (estDansLaListe(media.id)) {
       retirerDeLaListe(media.id);
+      notifier("Retiré de ta liste");
     } else {
       ajouterALaListe(media);
+      notifier("Ajouté à ta liste " + motListe(media.type));
     }
     bouton.mettreAJour();
+    rafraichirCartes();
   });
 
   bouton.mettreAJour();
@@ -1444,8 +2034,9 @@ function afficherPageListe() {
 
   if (toute.length === 0) {
     const vide = creer("div", "journal-vide");
-    vide.appendChild(creer("p", "", "Ta liste est vide. Sur la fiche d'un titre, clique sur « + À voir » ou « + À lire » pour l'y ajouter."));
-    const lien = creer("a", "bouton-principal", "Rechercher un titre");
+    vide.appendChild(creer("p", "vide-grand", "🔖"));
+    vide.appendChild(creer("p", "", "Ta liste est vide. Clique sur le signet d'une couverture, ou sur « À voir » / « À lire » dans une fiche, pour y ajouter un titre."));
+    const lien = creer("a", "bouton-principal", "Découvrir des titres");
     lien.href = "#/";
     vide.appendChild(lien);
     page.appendChild(vide);
@@ -1453,23 +2044,9 @@ function afficherPageListe() {
   }
 
   // Le filtre Tout / Animés / Mangas
-  const filtre = creer("div", "choix-type choix-filtre");
-  for (const [valeur, texte] of [["TOUT", "Tout"], ["ANIME", "Animés"], ["MANGA", "Mangas"]]) {
-    const etiquette = document.createElement("label");
-    const bouton = document.createElement("input");
-    bouton.type = "radio";
-    bouton.name = "filtre-liste";
-    bouton.value = valeur;
-    bouton.checked = (valeur === filtreListe);
-    bouton.addEventListener("change", function () {
-      filtreListe = valeur;
-      afficherPageListe();
-    });
-    etiquette.appendChild(bouton);
-    etiquette.appendChild(creer("span", "", texte));
-    filtre.appendChild(etiquette);
-  }
-  page.appendChild(filtre);
+  page.appendChild(creerPilules("filtre-liste",
+    [["TOUT", "Tout"], ["ANIME", "Animés"], ["MANGA", "Mangas"]],
+    filtreListe, function (valeur) { filtreListe = valeur; afficherPageListe(); }, "choix-filtre"));
 
   // Le plus récemment ajouté en premier
   const elements = toute
@@ -1481,32 +2058,11 @@ function afficherPageListe() {
     return;
   }
 
+  // Les mêmes cartes que sur l'accueil : le signet rose permet de retirer un titre
+  page.appendChild(creer("p", "astuce-liste", "Clique sur le signet d'une couverture pour retirer le titre de ta liste."));
   const grille = creer("div", "grille grille-liste");
   for (const element of elements) {
-    const bloc = creer("div", "element-liste");
-
-    // La couverture et le titre mènent à la fiche
-    const carte = creer("a", "carte");
-    carte.href = "#/" + element.type.toLowerCase() + "/" + element.mediaId;
-    const image = document.createElement("img");
-    image.src = element.couverture;
-    image.alt = "Couverture de " + element.titre;
-    image.loading = "lazy";
-    carte.appendChild(image);
-    carte.appendChild(creer("p", "carte-titre", element.titre));
-    carte.appendChild(creer("p", "carte-infos", element.type === "ANIME" ? "Animé" : "Manga"));
-    bloc.appendChild(carte);
-
-    const retirer = creer("button", "bouton-texte bouton-retirer", "Retirer");
-    retirer.type = "button";
-    retirer.setAttribute("aria-label", "Retirer « " + element.titre + " » de ta liste");
-    retirer.addEventListener("click", function () {
-      retirerDeLaListe(element.mediaId);
-      afficherPageListe();
-    });
-    bloc.appendChild(retirer);
-
-    grille.appendChild(bloc);
+    grille.appendChild(creerCarte(commeUnMedia(element), "Ajouté le " + dateLisible(element.ajouteLe.slice(0, 10))));
   }
   page.appendChild(grille);
 }
@@ -1945,11 +2501,34 @@ const pages = {
   stats: document.getElementById("page-stats"),
 };
 
+// La position de défilement de l'accueil, retenue quand on le quitte :
+// en revenant d'une fiche, on retrouve ses résultats là où on les avait laissés.
+let defilementAccueil = 0;
+let pageActuelle = null;
+
 // Montre une page et cache les autres
 function montrerPage(nom) {
+  if (pageActuelle === "recherche" && nom !== "recherche") defilementAccueil = window.scrollY;
+  const memePage = (nom === pageActuelle);
+  pageActuelle = nom;
+
   for (const cle in pages) {
     pages[cle].hidden = (cle !== nom);
   }
+
+  // L'onglet du menu correspondant est mis en valeur (aria-current dit « tu es ici »)
+  const onglet = nom === "fiche" ? null : nom;
+  for (const lien of document.querySelectorAll(".menu a")) {
+    if (lien.dataset.page === onglet) lien.setAttribute("aria-current", "page");
+    else lien.removeAttribute("aria-current");
+  }
+
+  if (memePage) return;
+  // Petite animation d'arrivée de la page (on la « rejoue » à chaque changement)
+  pages[nom].classList.remove("page-entree");
+  void pages[nom].offsetWidth;
+  pages[nom].classList.add("page-entree");
+  window.scrollTo(0, nom === "recherche" ? defilementAccueil : 0);
 }
 
 function naviguer() {
@@ -1978,6 +2557,8 @@ function naviguer() {
     // Toute autre adresse : la recherche. Les résultats précédents sont
     // toujours là, puisque la page était seulement cachée.
     montrerPage("recherche");
+    afficherMonEspace();   // ta liste et ton journal ont pu changer
+    rafraichirCartes();    // les signets et tes notes sur les cartes aussi
     document.title = "Oshi — ton journal d'animés et de mangas";
   }
 }
@@ -1986,4 +2567,5 @@ function naviguer() {
 window.addEventListener("hashchange", naviguer);
 
 // Et on affiche la bonne page dès l'ouverture du site
+mettreAJourPastille();
 naviguer();
