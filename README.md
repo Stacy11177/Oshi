@@ -16,8 +16,9 @@ Un journal d'animés et de mangas façon Letterboxd : recherche un titre, ouvre 
 - **Noter** : de ½ à 5 étoiles, date et avis, enregistrés dans le navigateur
 - **Mon journal** : entrées par mois, vue Liste ou Affiches, recherche, filtre, modification, suppression annulable
 - **Ma liste « À voir / À lire »** : un titre noté en sort tout seul ; le nombre de titres s'affiche dans le menu
+- **Amis** : un pseudo et un lien de profil à partager ; ouvrir le lien d'un ami l'ajoute. Comparaison (titres en commun avec vos deux notes, pourcentage de compatibilité, coups de cœur de l'ami, titres à lui conseiller) et classement (titres, animés, mangas, épisodes vus, cette année, note moyenne). Sans compte ni serveur : le lien contient un résumé compressé du journal (sans les avis écrits)
 - **Statistiques** : chiffres clés, répartition des notes, activité sur 12 mois, genres préférés et titres les mieux notés
-- **Sauvegarde** : export et import du journal, de la liste et des épisodes vus dans un fichier `.json`
+- **Sauvegarde** : export et import du journal, de la liste, des épisodes vus, du profil et des amis dans un fichier `.json`
 - **Sur téléphone** : barre d'onglets en bas de l'écran, comme une application
 
 ## Lancer le site
