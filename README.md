@@ -28,6 +28,9 @@ Aucune installation : ouvre `index.html` dans ton navigateur.
 - `index.html` : la structure de la page
 - `style.css` : l'apparence (les couleurs se règlent en haut, dans `:root`)
 - `app.js` : le comportement, en 11 parties numérotées (sommaire en haut du fichier)
+- `sw.js` : fait charger au navigateur la dernière version du site après une mise à jour
+
+À chaque mise à jour, on augmente le numéro `?v=` de `style.css` et `app.js` dans `index.html`.
 
 ## Données
 
