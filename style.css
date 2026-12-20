@@ -1,0 +1,1006 @@
+/*
+  style.css : l'APPARENCE de la page.
+  Chaque bloc dit « pour tel élément, applique tels styles ».
+*/
+
+/* --- Variables : les couleurs et polices du site, réunies à un seul endroit ---
+   Pour changer l'ambiance du site, il suffit de modifier ces lignes. */
+:root {
+  --fond: #0e1120;          /* fond principal : bleu encre très sombre */
+  --fond-carte: #171b2e;    /* fond des cartes et des blocs */
+  --bordure: #262b44;       /* bordures */
+  --bordure-douce: #1d2137; /* séparations discrètes entre les lignes */
+  --etoile-vide: #343a58;   /* étoiles non remplies */
+  --texte: #e7e9f3;         /* texte normal */
+  --texte-doux: #9198b8;    /* texte secondaire */
+  --accent: #ff6b9a;        /* couleur d'accent : rose */
+  --accent-2: #8f7dff;      /* deuxième accent : violet */
+  --sur-accent: #170e1b;    /* texte posé sur un fond rose */
+  /* Dégradé rose → violet, utilisé pour les boutons et quelques titres */
+  --degrade: linear-gradient(120deg, var(--accent), var(--accent-2));
+
+  --police-titres: "Outfit", system-ui, sans-serif;
+  --police-texte: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Remise à zéro : les tailles incluent les bordures et marges internes */
+* {
+  box-sizing: border-box;
+}
+
+/* Empêche la bannière et la mosaïque pleine largeur de créer
+   une barre de défilement horizontale */
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  /* Deux lueurs colorées (violette en haut à gauche, rose en haut à droite)
+     posées sur le fond. « fixed » : elles ne bougent pas quand on fait défiler. */
+  background:
+    radial-gradient(900px 600px at 0% -10%, rgba(143, 125, 255, 0.13), transparent 70%),
+    radial-gradient(800px 500px at 100% 0%, rgba(255, 107, 154, 0.10), transparent 70%),
+    var(--fond);
+  background-attachment: fixed;
+  color: var(--texte);
+  font-family: var(--police-texte);
+  line-height: 1.55;
+  /* La page occupe toute la hauteur, le pied de page reste en bas */
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Les titres utilisent la police Outfit */
+h1, h2, h3, .logo, .carte-titre, .journal-nom {
+  font-family: var(--police-titres);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Texte rempli avec le dégradé rose → violet */
+.texte-degrade {
+  background: var(--degrade);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* --- En-tête --- */
+.site-header {
+  /* « sticky » : l'en-tête reste collé en haut quand on fait défiler */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between; /* logo à gauche, menu à droite */
+  align-items: center;
+  padding: 0.9rem 2rem;
+  /* Fond semi-transparent + flou de ce qui passe dessous (effet « verre dépoli ») */
+  background: rgba(14, 17, 32, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--bordure-douce);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* Le kanji 推し dans une pastille en dégradé */
+.logo-kanji {
+  font-family: "Noto Sans JP", sans-serif;
+  font-weight: 900;
+  font-size: 1rem;
+  color: var(--sur-accent);
+  background: var(--degrade);
+  padding: 0.2rem 0.45rem;
+  border-radius: 8px;
+  line-height: 1.2;
+}
+
+.menu a {
+  margin-left: 1.5rem;
+  color: var(--texte-doux);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  transition: color 0.2s;   /* la couleur change en douceur */
+}
+
+/* Survol d'un lien du menu */
+.menu a:hover {
+  color: var(--texte);
+}
+
+/* --- Contenu principal --- */
+main {
+  flex: 1;                /* prend toute la place disponible */
+  width: 100%;
+  max-width: 1080px;      /* pas trop large sur grand écran */
+  margin: 0 auto;         /* centré */
+  padding: 2rem;
+}
+
+/* --- Accueil --- */
+.accueil {
+  position: relative;     /* pour placer la mosaïque derrière */
+  isolation: isolate;     /* la mosaïque reste derrière le texte, mais devant le fond de la page */
+  text-align: center;
+  padding: 4.5rem 0 4rem;
+}
+
+/* La mosaïque : une grille de couvertures penchée, floue et très effacée */
+.mosaique {
+  position: absolute;
+  inset: -2rem calc(50% - 50vw) 0; /* déborde sur toute la largeur de l'écran */
+  z-index: -1;                     /* derrière le texte */
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 10px;
+  overflow: hidden;
+  opacity: 0.22;
+  filter: blur(1.5px) saturate(1.2);
+  transform: rotate(-4deg) scale(1.15);
+  /* s'efface en douceur sur les bords et vers le bas */
+  -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  pointer-events: none;
+}
+
+.mosaique img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  animation: apparition 1.2s ease both;
+}
+
+.accueil h1 {
+  font-size: 2.8rem;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  max-width: 720px;
+  margin: 0 auto 0.8rem;
+}
+
+.accueil p {
+  color: var(--texte-doux);
+  font-size: 1.1rem;
+}
+
+/* Les titres de rangées (« Animés du moment », « Résultats pour… ») */
+.titre-rangee {
+  font-size: 1.3rem;
+  margin: 2.5rem 0 1rem;
+}
+
+/* Rangée de cartes qui défile horizontalement (tendances) */
+.rangee {
+  display: grid;
+  grid-auto-flow: column;          /* les cartes se suivent sur une seule ligne */
+  grid-auto-columns: 150px;
+  gap: 1.2rem;
+  overflow-x: auto;                /* on fait défiler avec le doigt ou la molette */
+  padding: 0.5rem 0.25rem 1rem;
+  scroll-snap-type: x mandatory;   /* le défilement « s'aimante » sur chaque carte */
+  scrollbar-width: thin;
+  scrollbar-color: var(--bordure) transparent;
+}
+
+.rangee .carte {
+  scroll-snap-align: start;
+}
+
+/* --- Formulaire de recherche --- */
+.recherche {
+  margin-top: 2rem;
+}
+
+/* Choix Animé / Manga : on cache le rond du bouton radio
+   et on transforme le texte en « pilule » cliquable */
+.choix-type {
+  display: inline-flex;
+  background: var(--fond-carte);
+  border-radius: 999px;
+  padding: 4px;
+  margin-bottom: 1rem;
+}
+
+.choix-type input {
+  /* caché visuellement, mais toujours utilisable au clavier */
+  position: absolute;
+  opacity: 0;
+}
+
+.choix-type span {
+  display: block;
+  transition: color 0.2s;
+  padding: 0.4rem 1.2rem;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--texte-doux);
+  font-weight: 600;
+}
+
+/* La pilule cochée prend la couleur d'accent */
+.choix-type input:checked + span {
+  background: var(--degrade);
+  color: var(--sur-accent);
+}
+
+/* Contour visible quand on navigue au clavier (touche Tab) */
+.choix-type input:focus-visible + span {
+  outline: 2px solid var(--texte);
+}
+
+.barre {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.barre input {
+  flex: 1; /* le champ prend toute la place restante */
+  min-width: 0; /* …et peut rétrécir sur petit écran (sinon il déborde) */
+  padding: 0.85rem 1.1rem;
+  font: inherit;
+  font-size: 1rem;
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  background: rgba(23, 27, 46, 0.85);
+  color: var(--texte);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.barre input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255, 107, 154, 0.15); /* halo rose autour du champ */
+}
+
+.barre button {
+  padding: 0.85rem 1.4rem;
+  font: inherit;
+  font-weight: 700;
+  border: none;
+  border-radius: 10px;
+  background: var(--degrade);
+  color: var(--sur-accent);
+  cursor: pointer;
+  transition: transform 0.15s, filter 0.2s;
+}
+
+.barre button:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+/* --- Message (chargement, erreur) --- */
+.message {
+  text-align: center;
+  color: var(--texte-doux);
+  padding: 3rem 0;
+}
+
+/* --- Grille de résultats --- */
+.grille {
+  display: grid;
+  /* autant de colonnes de 150px minimum que la largeur le permet */
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.5rem;
+}
+
+.carte img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;   /* format d'une couverture */
+  object-fit: cover;     /* l'image remplit le cadre sans se déformer */
+  border-radius: 8px;
+  background: var(--fond-carte); /* visible pendant le chargement de l'image */
+  border: 1px solid var(--bordure);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+}
+
+.carte-titre {
+  margin: 0.6rem 0 0;
+  line-height: 1.3;
+  transition: color 0.2s;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.carte-infos {
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 0.8rem;
+}
+
+/* Les cartes sont des liens : au survol, la couverture se soulève et s'illumine */
+.carte {
+  display: block;
+  animation: apparition 0.5s ease both;
+}
+
+.carte:hover img,
+.carte:focus-visible img {
+  transform: translateY(-6px);
+  border-color: var(--accent);
+  box-shadow: 0 14px 30px rgba(255, 107, 154, 0.25);
+}
+
+.carte:hover .carte-titre {
+  color: var(--accent);
+}
+
+/* --- Fiche d'un animé ou d'un manga --- */
+
+/* La bannière s'étend sur toute la largeur et s'efface vers le bas */
+.banniere {
+  height: 340px;
+  /* toute la largeur de l'écran, même si <main> est plus étroit */
+  margin: -2rem calc(50% - 50vw) 0;
+  background-size: cover;
+  background-position: center 25%;
+  /* le « masque » fait disparaître l'image en douceur vers le bas */
+  -webkit-mask-image: linear-gradient(to bottom, black 35%, transparent);
+  mask-image: linear-gradient(to bottom, black 35%, transparent);
+  animation: apparition 0.6s ease both;
+}
+
+.fiche {
+  display: grid;
+  grid-template-columns: 230px 1fr; /* colonne couverture + colonne texte */
+  gap: 2.5rem;
+  margin-top: -150px;               /* la couverture remonte sur la bannière */
+  position: relative;               /* pour passer au-dessus de la bannière */
+}
+
+.fiche-couverture {
+  width: 100%;
+  border-radius: 10px;
+  animation: apparition 0.6s ease both;
+  border: 1px solid var(--bordure);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* Le tableau d'infos : nom à gauche, valeur à droite */
+.fiche-infos {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 1rem;
+  font-size: 0.9rem;
+  margin: 1.2rem 0;
+}
+
+.fiche-infos dt {
+  color: var(--texte-doux);
+}
+
+.fiche-infos dd {
+  margin: 0;
+}
+
+.lien-discret {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.lien-discret:hover {
+  color: var(--accent);
+}
+
+.fiche-droite {
+  padding-top: 160px; /* le texte commence sous la bannière */
+}
+
+.fiche-type {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+}
+
+.fiche-titre {
+  margin: 0.2rem 0 0;
+  font-size: 2.2rem;
+  line-height: 1.2;
+}
+
+.fiche-titre-original {
+  margin: 0.3rem 0 0;
+  color: var(--texte-doux);
+}
+
+/* Les genres : des étiquettes arrondies côte à côte */
+.genres {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.genres li {
+  background: var(--fond-carte);
+  border: 1px solid var(--bordure);
+  border-radius: 999px;
+  padding: 0.2rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+.fiche-droite h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--texte-doux);
+  border-bottom: 1px solid var(--bordure);
+  padding-bottom: 0.4rem;
+}
+
+.resume {
+  white-space: pre-line; /* respecte les retours à la ligne du résumé */
+}
+
+.note-langue {
+  color: var(--texte-doux);
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+/* --- Panneau « Noter et ajouter à mon journal » --- */
+.panneau-journal {
+  background: rgba(23, 27, 46, 0.8);
+  border: 1px solid var(--bordure);
+  border-radius: 14px;
+  padding: 1rem 1.2rem 1.2rem;
+  margin-bottom: 2rem;
+}
+
+.panneau-journal h2 {
+  margin-top: 0;
+}
+
+.ligne-note {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.texte-note {
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+/* Les étoiles : un caractère ★ gris, coloré quand il est « pleine » ou « demi » */
+.etoiles {
+  display: flex;
+  gap: 2px;
+}
+
+.etoile {
+  position: relative;       /* les deux moitiés cliquables sont posées dessus */
+  font-size: 2rem;
+  line-height: 1;
+  width: 1em;
+  height: 1em;
+}
+
+.etoile::before {
+  content: "★";             /* le dessin de l'étoile vient du CSS */
+  color: var(--etoile-vide);
+}
+
+.etoile.pleine::before {
+  color: var(--accent);
+  text-shadow: 0 0 12px rgba(255, 107, 154, 0.45); /* petite lueur */
+}
+
+.etoile {
+  transition: transform 0.15s;
+}
+
+.etoile:hover {
+  transform: scale(1.15);
+}
+
+/* Demi-étoile : un dégradé coupé net au milieu, appliqué sur le texte */
+.etoile.demi::before {
+  background: linear-gradient(90deg, var(--accent) 50%, var(--etoile-vide) 50%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Les deux moitiés : des boutons invisibles qui couvrent chacun une moitié */
+.moitie {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.moitie.gauche { left: 0; }
+.moitie.droite { right: 0; }
+
+.moitie:focus-visible {
+  outline: 2px solid var(--texte);
+}
+
+.champ-journal {
+  display: block;
+  margin-bottom: 0.8rem;
+}
+
+.champ-journal span {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--texte-doux);
+  margin-bottom: 0.3rem;
+}
+
+.champ-journal input,
+.champ-journal textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  color: var(--texte);
+  background: var(--fond);
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  color-scheme: dark;       /* calendrier du champ date en mode sombre */
+}
+
+.champ-journal input:focus,
+.champ-journal textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.champ-journal textarea {
+  resize: vertical;
+}
+
+.bouton-principal {
+  padding: 0.7rem 1.3rem;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 10px;
+  background: var(--degrade);
+  color: var(--sur-accent);
+  cursor: pointer;
+  transition: transform 0.15s, filter 0.2s;
+}
+
+.bouton-principal:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.confirmation {
+  color: #7fd49b;
+  font-size: 0.9rem;
+  margin: 0.6rem 0 0;
+  min-height: 1.2em;
+}
+
+/* L'historique de ce titre dans ton journal */
+.historique h3 {
+  font-size: 0.85rem;
+  color: var(--texte-doux);
+  margin: 1.2rem 0 0.4rem;
+}
+
+.liste-historique {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.liste-historique li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--bordure);
+}
+
+.historique-date {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+  margin-right: 0.8rem;
+}
+
+.historique-etoiles {
+  color: var(--accent);
+}
+
+.historique-sans-note {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.historique-avis {
+  margin: 0.3rem 0 0;
+  font-size: 0.9rem;
+  white-space: pre-line;
+}
+
+/* --- Page « Mon journal » --- */
+.journal-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;           /* sur petit écran, les boutons passent dessous */
+  gap: 1rem;
+  border-bottom: 1px solid var(--bordure);
+  padding-bottom: 1rem;
+}
+
+.journal-titre {
+  margin: 0;
+  font-size: 2.4rem;
+  font-weight: 800;
+}
+
+.journal-stats {
+  margin: 0.2rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.journal-sauvegarde {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Bouton discret, avec un simple contour */
+.bouton-texte {
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--texte);
+  background: transparent;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.bouton-texte:hover {
+  border-color: var(--texte-doux);
+}
+
+.bouton-texte.danger:hover {
+  border-color: #e06c6c;
+  color: #e06c6c;
+}
+
+.journal-message:empty {
+  display: none;
+}
+
+.choix-filtre {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.journal-vide {
+  text-align: center;
+  padding: 3rem 0;
+  color: var(--texte-doux);
+}
+
+.journal-vide .bouton-principal {
+  display: inline-block;
+}
+
+/* L'intertitre du mois */
+.journal-mois {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--texte-doux);
+  margin: 2rem 0 0;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.journal-liste {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Une ligne : jour | couverture | contenu | boutons */
+.journal-ligne {
+  animation: apparition 0.4s ease both;
+  display: grid;
+  grid-template-columns: 2.5rem 60px 1fr auto;
+  gap: 1rem;
+  align-items: start;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--bordure-douce);
+}
+
+.journal-jour {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--texte-doux);
+  text-align: right;
+  line-height: 1.2;
+}
+
+.journal-couverture img,
+.journal-couverture:empty {
+  display: block;
+  width: 60px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--bordure);
+  background: var(--fond-carte);
+}
+
+.journal-nom {
+  font-weight: 700;
+  margin: 0 0.6rem 0 0;
+}
+
+a.journal-nom:hover {
+  color: var(--accent);
+}
+
+.journal-type {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texte-doux);
+  border: 1px solid var(--bordure);
+  border-radius: 3px;
+  padding: 0.05rem 0.35rem;
+  vertical-align: 2px;
+}
+
+.journal-note {
+  margin: 0.3rem 0 0;
+}
+
+.journal-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Le formulaire de modification prend toute la largeur */
+.journal-modif {
+  padding: 1rem;
+  margin: 0.5rem 0;
+  background: var(--fond-carte);
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+}
+
+.journal-modif .journal-nom {
+  margin-bottom: 0.8rem;
+}
+
+/* --- Liste des épisodes et des tomes --- */
+.zone-liste {
+  margin-top: 2.5rem;
+}
+
+.message-petit {
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+/* Épisodes : une ligne par épisode, numéro à gauche */
+.liste-episodes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.liste-episodes li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--bordure-douce);
+}
+
+.episode-numero {
+  min-width: 2.5rem;
+  color: var(--texte-doux);
+  font-variant-numeric: tabular-nums; /* chiffres de même largeur, bien alignés */
+}
+
+/* Tomes : une grille de petites couvertures */
+.choix-edition {
+  margin: 0 0 1.2rem;
+  font-size: 0.85rem;
+}
+
+.grille-tomes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  gap: 1rem;
+}
+
+.tome {
+  position: relative; /* pour placer le badge « JP » dans le coin */
+}
+
+.tome img,
+.tome-vide {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--bordure);
+  background: var(--fond-carte);
+}
+
+/* Cadre sans couverture : le numéro au centre */
+.tome-vide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--etoile-vide);
+}
+
+.tome-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(20, 24, 29, 0.85);
+  color: var(--texte);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+}
+
+.tome-numero {
+  margin: 0.3rem 0 0;
+  font-size: 0.8rem;
+  color: var(--texte-doux);
+  text-align: center;
+}
+
+.bouton-plus {
+  display: block;
+  margin: 1.2rem auto 0;
+  padding: 0.6rem 1.2rem;
+  background: var(--fond-carte);
+  color: var(--texte);
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bouton-plus:hover {
+  border-color: var(--accent);
+}
+
+/* --- Animations --- */
+/* « apparition » : l'élément arrive en fondu en remontant légèrement */
+@keyframes apparition {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Si la personne a demandé à son appareil de réduire les animations, on les coupe */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* --- Pied de page --- */
+.site-footer {
+  text-align: center;
+  padding: 1.5rem;
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.site-footer a {
+  color: var(--accent);
+}
+
+/* --- Petits écrans (téléphones) --- */
+@media (max-width: 600px) {
+  .site-header {
+    padding: 0.8rem 1rem;
+  }
+  .logo {
+    font-size: 1.25rem;
+  }
+  .menu a {
+    margin-left: 0.9rem;
+    font-size: 0.72rem;
+  }
+  .accueil {
+    padding: 2.5rem 0 2.5rem;
+  }
+  .mosaique {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .rangee {
+    grid-auto-columns: 120px;
+  }
+  main {
+    padding: 1rem;
+  }
+  /* Sur téléphone, la fiche passe sur une seule colonne */
+  .banniere {
+    height: 190px;
+    margin-top: -1rem;
+  }
+  .fiche {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: -80px;
+  }
+  .fiche-gauche {
+    display: grid;
+    grid-template-columns: 120px 1fr; /* petite couverture + infos à côté */
+    gap: 0 1rem;
+    align-items: start;
+  }
+  .fiche-gauche .lien-discret {
+    grid-column: 2;
+  }
+  .fiche-infos {
+    margin-top: 80px;
+  }
+  .fiche-droite {
+    padding-top: 0;
+  }
+  .fiche-titre {
+    font-size: 1.6rem;
+  }
+  /* Journal sur téléphone : les boutons passent sous le texte */
+  .journal-ligne {
+    grid-template-columns: 2rem 50px 1fr;
+    gap: 0.7rem;
+  }
+  .journal-couverture img,
+  .journal-couverture:empty {
+    width: 50px;
+  }
+  .journal-ligne .journal-actions {
+    grid-column: 3;
+  }
+  .accueil h1 {
+    font-size: 1.9rem;
+  }
+}
