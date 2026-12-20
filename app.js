@@ -118,11 +118,32 @@ const REQUETE_RECHERCHE = `
   }
 `;
 
+// Fabrique une « carte » : couverture + titre + année et format.
+// La carte est un LIEN : cliquer dessus change l'adresse en #/anime/123 ou #/manga/123,
+// et la navigation (dernière partie) affiche alors la fiche correspondante.
+function creerCarte(media) {
+  const carte = creer("a", "carte");
+  carte.href = "#/" + media.type.toLowerCase() + "/" + media.id;
+
+  const image = document.createElement("img");
+  image.src = media.coverImage.large;
+  image.alt = "Couverture de " + titreDe(media);
+  image.loading = "lazy"; // l'image ne se charge que quand elle devient visible
+
+  // Certains titres n'ont pas d'année connue : on affiche « ? » dans ce cas
+  const annee = media.startDate.year || "?";
+
+  carte.appendChild(image);
+  carte.appendChild(creer("p", "carte-titre", titreDe(media)));
+  carte.appendChild(creer("p", "carte-infos", annee + " · " + traduire(FORMATS, media.format)));
+  return carte;
+}
+
 function afficherResultats(resultats, titreRecherche) {
   const zone = document.getElementById("resultats");
   zone.innerHTML = ""; // on vide la zone (anciens résultats)
 
-  zone.appendChild(creer("h2", "", "Résultats pour « " + titreRecherche + " »"));
+  zone.appendChild(creer("h2", "titre-rangee", "Résultats pour « " + titreRecherche + " »"));
 
   if (resultats.length === 0) {
     zone.appendChild(creer("p", "message",
@@ -133,23 +154,7 @@ function afficherResultats(resultats, titreRecherche) {
   const grille = creer("div", "grille");
 
   for (const media of resultats) {
-    // La carte est un LIEN : cliquer dessus change l'adresse en #/anime/123 ou #/manga/123,
-    // et la partie 5 (navigation) affiche alors la fiche correspondante.
-    const carte = creer("a", "carte");
-    carte.href = "#/" + media.type.toLowerCase() + "/" + media.id;
-
-    const image = document.createElement("img");
-    image.src = media.coverImage.large;
-    image.alt = "Couverture de " + titreDe(media);
-    image.loading = "lazy"; // l'image ne se charge que quand elle devient visible
-
-    // Certains titres n'ont pas d'année connue : on affiche « ? » dans ce cas
-    const annee = media.startDate.year || "?";
-
-    carte.appendChild(image);
-    carte.appendChild(creer("p", "carte-titre", titreDe(media)));
-    carte.appendChild(creer("p", "carte-infos", annee + " · " + traduire(FORMATS, media.format)));
-    grille.appendChild(carte);
+    grille.appendChild(creerCarte(media));
   }
 
   zone.appendChild(grille);
@@ -205,6 +210,62 @@ for (const bouton of formulaire.querySelectorAll('input[name="type"]')) {
     }
   });
 }
+
+
+// --- Les tendances du moment (page d'accueil) -------------------------------
+// Une seule requête, mais deux listes : GraphQL permet de donner un « surnom »
+// à chaque morceau (animes: … et mangas: …) pour en demander plusieurs d'un coup.
+const REQUETE_TENDANCES = `
+  query {
+    animes: Page(perPage: 12) {
+      media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
+        id type title { romaji english } coverImage { large } format startDate { year }
+      }
+    }
+    mangas: Page(perPage: 12) {
+      media(type: MANGA, sort: TRENDING_DESC, isAdult: false) {
+        id type title { romaji english } coverImage { large } format startDate { year }
+      }
+    }
+  }
+`;
+
+async function afficherTendances() {
+  let donnees;
+  try {
+    donnees = await appelerAniList(REQUETE_TENDANCES, {});
+  } catch (erreur) {
+    console.warn("Tendances indisponibles :", erreur);
+    return; // pas grave : l'accueil reste utilisable sans elles
+  }
+  const animes = donnees.animes.media;
+  const mangas = donnees.mangas.media;
+
+  // 1) La mosaïque décorative derrière le titre : animés et mangas mélangés
+  const mosaique = document.getElementById("mosaique");
+  const melange = [];
+  for (let i = 0; i < 12; i++) {
+    if (animes[i]) melange.push(animes[i]);
+    if (mangas[i]) melange.push(mangas[i]);
+  }
+  for (const media of melange) {
+    const image = document.createElement("img");
+    image.src = media.coverImage.large;
+    image.alt = "";
+    mosaique.appendChild(image);
+  }
+
+  // 2) Deux rangées de cartes qui défilent horizontalement
+  const zone = document.getElementById("tendances");
+  for (const [titre, liste] of [["Animés du moment", animes], ["Mangas du moment", mangas]]) {
+    zone.appendChild(creer("h2", "titre-rangee", titre));
+    const rangee = creer("div", "rangee");
+    for (const media of liste) rangee.appendChild(creerCarte(media));
+    zone.appendChild(rangee);
+  }
+}
+
+afficherTendances();
 
 
 // ============================================================

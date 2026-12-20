@@ -13,6 +13,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Oshi — ton journal d'animés et de mangas</title>
 
+  <!-- Petite icône dans l'onglet du navigateur : le kanji 推 dans un carré rose -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff6b9a'/%3E%3Ctext x='32' y='46' font-size='40' text-anchor='middle' fill='%23170e1b' font-family='sans-serif' font-weight='700'%3E推%3C/text%3E%3C/svg%3E">
+
+  <!-- Les polices d'écriture, chargées depuis Google Fonts (gratuit) :
+       Outfit pour les titres, Inter pour le texte, et Noto Sans JP pour le logo 推し
+       (« &text=推し » : on ne télécharge que ces deux caractères, c'est très léger) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Outfit:wght@500;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&text=%E6%8E%A8%E3%81%97&display=swap">
+
   <!-- On relie la feuille de style -->
   <link rel="stylesheet" href="style.css">
 </head>
@@ -20,7 +31,11 @@
 
   <!-- En-tête du site : le logo et le menu -->
   <header class="site-header">
-    <a href="#/" class="logo">Oshi</a>
+    <!-- 推し (oshi) : en japonais, « son personnage ou sa série préférée » -->
+    <a href="#/" class="logo">
+      <span class="logo-kanji" aria-hidden="true">推し</span>
+      <span>Oshi</span>
+    </a>
     <nav class="menu">
       <a href="#/">Rechercher</a>
       <a href="#/journal">Mon journal</a>
@@ -37,7 +52,10 @@
     <!-- Page 1 : accueil + recherche -->
     <div id="page-recherche">
       <section class="accueil">
-        <h1>Garde une trace de tout ce que tu regardes et lis.</h1>
+        <!-- Mosaïque de couvertures en fond, remplie par app.js (purement décorative) -->
+        <div id="mosaique" class="mosaique" aria-hidden="true"></div>
+
+        <h1>Garde une trace de tout ce que tu <span class="texte-degrade">regardes et lis</span>.</h1>
         <p>Recherche un animé ou un manga, note-le, et ajoute-le à ton journal.</p>
 
         <!--
@@ -69,6 +87,9 @@
 
       <!-- Zone où app.js affichera les résultats -->
       <section id="resultats"></section>
+
+      <!-- Les tendances du moment sur AniList (remplies par app.js) -->
+      <section id="tendances"></section>
     </div>
 
     <!-- Page 2 : la fiche d'un animé ou d'un manga (remplie par app.js) -->
