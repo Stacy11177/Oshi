@@ -87,6 +87,42 @@ main {
   color: var(--texte-doux);
 }
 
+/* --- Message (chargement, erreur) --- */
+.message {
+  text-align: center;
+  color: var(--texte-doux);
+  padding: 3rem 0;
+}
+
+/* --- Grille de résultats --- */
+.grille {
+  display: grid;
+  /* autant de colonnes de 150px minimum que la largeur le permet */
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.5rem;
+}
+
+.carte img {
+  width: 100%;
+  aspect-ratio: 2 / 3;   /* format d'une couverture */
+  object-fit: cover;     /* l'image remplit le cadre sans se déformer */
+  border-radius: 6px;
+  background: var(--fond-carte); /* visible pendant le chargement de l'image */
+  border: 1px solid #2a323b;
+}
+
+.carte-titre {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.carte-infos {
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 0.8rem;
+}
+
 /* --- Pied de page --- */
 .site-footer {
   text-align: center;
