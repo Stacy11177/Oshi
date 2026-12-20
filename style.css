@@ -1653,33 +1653,450 @@ a.journal-nom:hover {
   font-size: 0.9rem;
 }
 
-/* Épisodes : une ligne par épisode, numéro à gauche */
-.liste-episodes {
+/* --- Le choix des saisons (fiche d'un animé) --- */
+.zone-saisons:not(:empty) {
+  margin: 0 0 1.6rem;
+}
+
+.zone-saisons h2 {
+  margin-bottom: 0.2rem;
+}
+
+.zone-saisons .message-petit {
+  margin: 0 0 0.7rem;
+}
+
+.saisons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(210px, 240px);
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding: 0.2rem 0.1rem 0.7rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bordure) transparent;
+}
+
+/* Une saison : petite couverture + textes, dans un cadre arrondi */
+.saison {
+  position: relative;
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  padding: 0.5rem;
+  border-radius: 12px;
+  background: rgba(23, 27, 46, 0.7);
+  border: 1px solid var(--bordure);
+  scroll-snap-align: start;
+  transition: border-color 0.2s, transform 0.2s, background 0.2s;
+}
+
+.saison:hover {
+  border-color: var(--texte-doux);
+  transform: translateY(-2px);
+}
+
+/* La saison affichée : bordure rose et fond rosé */
+.saison.actuelle {
+  border-color: var(--accent);
+  background: rgba(255, 107, 154, 0.10);
+}
+
+.saison img {
+  width: 44px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: var(--fond-carte);
+}
+
+.saison-texte {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.saison-format {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texte-doux);
+}
+
+.saison.actuelle .saison-format {
+  color: var(--accent);
+}
+
+.saison-nom {
+  font-family: var(--police-titres);
+  font-weight: 600;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  /* au plus 2 lignes */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.saison-details {
+  font-size: 0.75rem;
+  color: var(--texte-doux);
+}
+
+.saison-note {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+/* --- Les épisodes --- */
+.episodes-entete h2 {
+  margin-bottom: 0.2rem;
+}
+
+.episodes-entete .message-petit {
+  margin: 0 0 1rem;
+}
+
+/* L'encart « Prochain épisode » d'une série en cours */
+.prochain-episode {
+  margin: 0 0 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: 12px;
+  background: rgba(143, 125, 255, 0.12);
+  border: 1px solid rgba(143, 125, 255, 0.35);
+  font-size: 0.9rem;
+}
+
+.prochain-episode strong {
+  color: #c4baff;
+}
+
+/* Ta progression : texte, barre, boutons */
+.progression {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.progression-texte {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.progression-barre {
+  grid-column: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fond-carte);
+  border: 1px solid var(--bordure-douce);
+  overflow: hidden;
+}
+
+.progression-remplie {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--degrade);
+  transition: width 0.4s ease;
+}
+
+.progression-boutons {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.progression-boutons button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Le message « Tu as tout vu ! » */
+.episodes-fin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  background: rgba(255, 107, 154, 0.10);
+  border: 1px solid rgba(255, 107, 154, 0.35);
+  font-weight: 600;
+  animation: apparition 0.4s ease both;
+}
+
+.episodes-fin[hidden] {
+  display: none;
+}
+
+.choix-blocs {
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  margin-bottom: 1rem;
+}
+
+/* La grille d'épisodes : des cartes avec une image 16:9 */
+.grille-episodes {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.9rem;
 }
 
-.liste-episodes li {
+.grille-episodes .squelette .squelette-image {
+  aspect-ratio: 16 / 9;
+}
+
+.episode {
+  position: relative;
+  min-width: 0;
+}
+
+/* Le grand bouton qui coche l'épisode : toute la carte */
+.episode-bouton {
   display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  padding: 0.6rem 0.8rem;
-  border-radius: 10px;
-  background: rgba(23, 27, 46, 0.6);
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: rgba(23, 27, 46, 0.7);
   border: 1px solid var(--bordure-douce);
-  font-size: 0.9rem;
-  line-height: 1.35;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.episode-bouton:hover:not(:disabled) {
+  border-color: var(--texte-doux);
+  transform: translateY(-2px);
+}
+
+.episode-bouton:focus-visible {
+  outline: 2px solid var(--texte);
+  outline-offset: 2px;
+}
+
+.episode-vignette {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(143, 125, 255, 0.25), transparent 60%),
+    linear-gradient(135deg, #1c2138, #121628);
+  overflow: hidden;
+}
+
+/* Le grand numéro, visible quand il n'y a pas d'image */
+.episode-grand-numero {
+  font-family: var(--police-titres);
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.16);
+}
+
+.episode-vignette img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s, filter 0.3s;
+}
+
+.episode-bouton:hover .episode-vignette img {
+  transform: scale(1.05);
+}
+
+/* La coche ronde, en bas à droite de l'image */
+.episode-coche {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  background: rgba(14, 17, 32, 0.6);
+  color: transparent;
+  font-weight: 800;
+  font-size: 0.85rem;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.episode-bouton:hover .episode-coche {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* Épisode vu : coche rose remplie, image un peu assombrie */
+.episode.vu .episode-coche {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--sur-accent);
+  transform: scale(1.08);
+}
+
+.episode.vu .episode-vignette img {
+  filter: brightness(0.55) saturate(0.7);
+}
+
+.episode.vu .episode-bouton {
+  border-color: rgba(255, 107, 154, 0.35);
+}
+
+.episode-texte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.6rem 0.75rem 0.7rem;
 }
 
 .episode-numero {
-  min-width: 1.8rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--texte-doux);
-  font-variant-numeric: tabular-nums; /* chiffres de même largeur, bien alignés */
+}
+
+.episode.vu .episode-numero {
+  color: var(--accent);
+}
+
+.episode-titre {
+  font-size: 0.88rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Épisode pas encore sorti : grisé */
+.episode.pas-sorti .episode-bouton {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Les petites actions (« Vu jusqu'ici », « Regarder »), en haut de l'image, au survol */
+.episode-actions {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  right: 0.4rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3rem;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.episode:hover .episode-actions,
+.episode:focus-within .episode-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .episode-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.episode-action {
+  padding: 0.2rem 0.5rem;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--texte);
+  background: rgba(14, 17, 32, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.episode-action:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* « Regarder » toujours à droite, même seul */
+a.episode-action {
+  margin-left: auto;
+}
+
+/* Sans aucune image : cartes compactes (numéro + titre sur une ligne) */
+.grille-episodes.sans-images {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.5rem;
+}
+
+.sans-images .episode-bouton {
+  flex-direction: row;
+  align-items: center;
+}
+
+.sans-images .episode-vignette {
+  aspect-ratio: auto;
+  width: 3.4rem;
+  align-self: stretch;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.sans-images .episode-grand-numero {
+  font-size: 1.1rem;
+  color: var(--texte-doux);
+}
+
+.sans-images .episode-coche {
+  display: none;
+}
+
+.sans-images .episode.vu .episode-vignette {
+  background: var(--accent);
+}
+
+.sans-images .episode.vu .episode-grand-numero {
+  color: var(--sur-accent);
+}
+
+.sans-images .episode-texte {
+  padding: 0.55rem 0.7rem;
+  padding-right: 4.6rem; /* place pour « Vu jusqu'ici » au survol */
+}
+
+.sans-images .episode-actions {
+  top: 50%;
+  left: auto;
+  translate: 0 -50%;
+}
+
+.sans-images .episode-action[href] {
+  display: none;
 }
 
 /* Tomes : une grille de petites couvertures */
@@ -2144,6 +2561,16 @@ a.journal-nom:hover {
   }
   .fiche-gauche {
     position: static;
+  }
+  .progression {
+    grid-template-columns: 1fr;
+  }
+  .progression-boutons {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .grille-episodes {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 }
 

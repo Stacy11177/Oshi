@@ -41,9 +41,13 @@ async function appelerAniList(requete, variables) {
     body: JSON.stringify({ query: requete, variables: variables }),
   });
 
-  // Si AniList répond avec une erreur (ex. trop de requêtes), on s'arrête ici
+  // Si AniList répond avec une erreur, on s'arrête ici.
+  // Le code 429 veut dire « trop de demandes » : AniList n'accepte qu'environ
+  // 30 demandes par minute. On le signale pour afficher un message clair.
   if (!reponse.ok) {
-    throw new Error("AniList a répondu avec le code " + reponse.status);
+    const erreur = new Error("AniList a répondu avec le code " + reponse.status);
+    erreur.tropDeDemandes = reponse.status === 429;
+    throw erreur;
   }
 
   // .json() transforme le texte reçu en objet JavaScript
@@ -305,24 +309,225 @@ function creerRangee(titre, medias, sousTitre) {
 
 // isAdult: false écarte les titres pour adultes.
 // $search et $type sont des « variables » : on leur donne une valeur au moment de l'envoi.
-const CHAMPS_CARTE = "id type title { romaji english } coverImage { large } format startDate { year } averageScore";
+const CHAMPS_CARTE = "id type title { romaji english } coverImage { large } format status startDate { year month day } averageScore";
+
+// Pour la recherche, on demande aussi les liens « suite / préquelle » de chaque titre :
+// ils servent à regrouper les saisons d'un même animé (voir regrouperSaisons).
+const CHAMPS_RECHERCHE = CHAMPS_CARTE + " popularity relations { edges { relationType node { id type } } }";
 
 const REQUETE_RECHERCHE = `
   query ($search: String, $type: MediaType) {
-    Page(perPage: 18) {
+    Page(perPage: 30) {
       media(search: $search, type: $type, sort: SEARCH_MATCH, isAdult: false) {
-        ${CHAMPS_CARTE}
+        ${CHAMPS_RECHERCHE}
       }
     }
   }
 `;
 
-function afficherResultats(resultats, titreRecherche) {
+// Les mêmes informations, mais pour une liste de numéros précis (recherche tolérante)
+const REQUETE_PAR_NUMEROS = `
+  query ($ids: [Int]) {
+    Page(perPage: 50) {
+      media(id_in: $ids) { ${CHAMPS_RECHERCHE} }
+    }
+  }
+`;
+
+// --- Regrouper les saisons ------------------------------------------------------
+// Sur AniList, chaque saison d'un animé est une fiche à part. Pour la recherche, on
+// ne veut voir que l'animé « en général » : on réunit les saisons en familles,
+// et on n'affiche qu'une carte par famille (la première saison). Les autres saisons
+// se choisissent ensuite sur la fiche (partie 4).
+
+// Les formats qui comptent comme une « saison » (série TV, série courte, série web)
+const FORMATS_SERIE = ["TV", "TV_SHORT", "ONA"];
+
+// Pour trier par date de sortie : 2013-04-07 → 20130407 (date inconnue = tout à la fin)
+function valeurDate(media) {
+  const d = media.startDate || {};
+  if (!d.year) return 99999999;
+  return d.year * 10000 + (d.month || 12) * 100 + (d.day || 28);
+}
+
+// Deux titres sont-ils « suite / préquelle » l'un de l'autre ?
+function liensDeSaison(media) {
+  if (!media.relations) return [];
+  return media.relations.edges.filter(e =>
+    (e.relationType === "SEQUEL" || e.relationType === "PREQUEL") && e.node.type === "ANIME");
+}
+
+// La saison qui représente toute la famille : la plus ancienne des séries
+// (sinon, le plus ancien titre, par exemple un film)
+function representant(famille) {
+  const series = famille.filter(m => FORMATS_SERIE.includes(m.format));
+  const candidats = series.length ? series : famille;
+  return [...candidats].sort((a, b) => valeurDate(a) - valeurDate(b))[0];
+}
+
+// Les titres d'un média en minuscules, sans accents ni ponctuation :
+// « Attack on Titan: Final Season » → « attack on titan final season »
+function titresSimples(media) {
+  return [media.title.english, media.title.romaji].filter(Boolean)
+    .map(t => simplifier(t).replace(/[^a-z0-9]+/g, " ").trim());
+}
+
+function regrouperSaisons(medias) {
+  // « chef » : pour chaque titre, le numéro du titre qui représente sa famille.
+  // Au départ, chacun est seul dans sa famille.
+  const chef = new Map(medias.map(m => [m.id, m.id]));
+  const trouverChef = function (id) {
+    while (chef.get(id) !== id) id = chef.get(id);
+    return id;
+  };
+  const reunir = function (a, b) {
+    const chefA = trouverChef(a), chefB = trouverChef(b);
+    if (chefA !== chefB) chef.set(chefB, chefA);
+  };
+
+  // 1) Deux résultats reliés par « suite / préquelle » sont de la même famille
+  for (const media of medias) {
+    for (const lien of liensDeSaison(media)) {
+      if (chef.has(lien.node.id)) reunir(media.id, lien.node.id);
+    }
+  }
+
+  // 2) Une suite dont la préquelle n'est pas dans les résultats (ex. « Attack on Titan
+  //    Final Season ») rejoint la famille dont elle prolonge le titre.
+  for (const media of medias) {
+    if (!liensDeSaison(media).some(l => l.relationType === "PREQUEL")) continue;
+    for (const autre of medias) {
+      if (autre === media) continue;
+      const prolonge = titresSimples(autre).some(debut => debut.length >= 4 &&
+        titresSimples(media).some(titre => (titre + " ").startsWith(debut + " ")));
+      if (prolonge) reunir(autre.id, media.id);
+    }
+  }
+
+  // 3) On rassemble les familles, dans l'ordre des résultats (le plus pertinent d'abord)
+  const familles = new Map();
+  for (const media of medias) {
+    const id = trouverChef(media.id);
+    if (!familles.has(id)) familles.set(id, []);
+    familles.get(id).push(media);
+  }
+  // Les familles les plus populaires d'abord : l'animé principal passe devant
+  // les petits bonus (clips, épisodes spéciaux…)
+  const popularite = famille => Math.max(...famille.map(m => m.popularity || 0));
+  return [...familles.values()]
+    .sort((a, b) => popularite(b) - popularite(a))
+    .map(famille => ({ media: representant(famille), taille: famille.length }));
+}
+
+// --- La recherche tolérante aux fautes de frappe ---------------------------------
+// AniList ne trouve que les mots exacts : « narto » ou « one pice » ne donnent rien.
+// Quand c'est le cas, on compare ce qui a été tapé aux 1 000 titres les plus
+// populaires (notre « dictionnaire ») et on propose les plus ressemblants.
+
+// Le dictionnaire est téléchargé une fois, puis gardé 7 jours dans le navigateur.
+async function chargerDictionnaire(type) {
+  const cle = "oshi-dictionnaire-" + type;
+  try {
+    const garde = JSON.parse(localStorage.getItem(cle));
+    if (garde && Date.now() - garde.date < 7 * 24 * 3600 * 1000) return garde.titres;
+  } catch (erreur) { /* dictionnaire abîmé : on le retélécharge */ }
+
+  // 20 pages de 50 titres, demandées d'un seul coup grâce aux « surnoms » (p1, p2…)
+  let morceaux = "";
+  for (let page = 1; page <= 20; page++) {
+    morceaux += `p${page}: Page(page: ${page}, perPage: 50) {
+      media(type: ${type}, sort: POPULARITY_DESC, isAdult: false) { id title { romaji english } } } `;
+  }
+  const donnees = await appelerAniList("query { " + morceaux + "}", {});
+  // On ne garde que l'essentiel : [numéro, titre japonais, titre anglais], du plus au moins populaire
+  const titres = [];
+  for (let page = 1; page <= 20; page++) {
+    for (const m of donnees["p" + page].media) titres.push([m.id, m.title.romaji || "", m.title.english || ""]);
+  }
+  try {
+    localStorage.setItem(cle, JSON.stringify({ date: Date.now(), titres: titres }));
+  } catch (erreur) { /* mémoire pleine : tant pis, on le retéléchargera */ }
+  return titres;
+}
+
+// Le nombre minimal de modifications (lettre ajoutée, enlevée, remplacée ou deux lettres
+// inversées) pour passer d'un mot à l'autre. « narto » → « naruto » : 1.
+function distanceEntre(a, b) {
+  const d = [];
+  for (let i = 0; i <= a.length; i++) d[i] = [i];
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cout = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cout);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); // deux lettres inversées
+      }
+    }
+  }
+  return d[a.length][b.length];
+}
+
+// À quel point un titre ressemble-t-il à la recherche ? (de 0 à 1)
+// On compare la recherche aux groupes de mots qui se suivent dans le titre :
+// « demon slayr » est comparé à « demon slayer », « slayer kimetsu »…
+function ressemblance(recherche, titre) {
+  if ((" " + titre).includes(" " + recherche)) return 0.97; // début d'un mot : « frier » → « frieren »
+  const mots = titre.split(" ");
+  const nombreDeMots = recherche.split(" ").length;
+  let meilleure = 0;
+  for (const taille of [nombreDeMots - 1, nombreDeMots, nombreDeMots + 1]) {
+    if (taille < 1) continue;
+    for (let debut = 0; debut + taille <= mots.length; debut++) {
+      const morceau = mots.slice(debut, debut + taille).join(" ");
+      const note = 1 - distanceEntre(recherche, morceau) / Math.max(recherche.length, morceau.length);
+      meilleure = Math.max(meilleure, note - (debut === 0 ? 0 : 0.03)); // le début du titre compte un peu plus
+    }
+  }
+  return meilleure;
+}
+
+// Les numéros AniList des titres les plus proches de la recherche (au plus 24)
+function titresProches(texte, dictionnaire) {
+  const recherche = simplifier(texte).replace(/[^a-z0-9]+/g, " ").trim();
+  if (recherche.length < 3) return [];
+  return dictionnaire
+    .map(function ([id, romaji, anglais], rang) {
+      const notes = [romaji, anglais].filter(Boolean)
+        .map(t => ressemblance(recherche, simplifier(t).replace(/[^a-z0-9]+/g, " ").trim()));
+      // À ressemblance égale, le plus populaire passe devant
+      return { id: id, note: Math.max(...notes) - rang * 0.00005 };
+    })
+    .filter(r => r.note >= 0.72)
+    .sort((a, b) => b.note - a.note)
+    .slice(0, 24)
+    .map(r => r.id);
+}
+
+async function rechercheTolerante(texte, type) {
+  const dictionnaire = await chargerDictionnaire(type);
+  const ids = titresProches(texte, dictionnaire);
+  if (ids.length === 0) return [];
+  const donnees = await appelerAniList(REQUETE_PAR_NUMEROS, { ids: ids });
+  // AniList renvoie les titres dans le désordre : on remet l'ordre de ressemblance
+  return donnees.Page.media.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+
+// « corrige » : vrai si les résultats viennent de la recherche tolérante
+function afficherResultats(resultats, titreRecherche, corrige) {
   const zone = document.getElementById("resultats");
   zone.innerHTML = ""; // on vide la zone (anciens résultats)
 
   const entete = creer("div", "entete-rangee");
-  entete.appendChild(creer("h2", "titre-rangee", "Résultats pour « " + titreRecherche + " »"));
+  const blocTitre = creer("div");
+  blocTitre.appendChild(creer("h2", "titre-rangee", corrige
+    ? "Tu cherchais peut-être…"
+    : "Résultats pour « " + titreRecherche + " »"));
+  if (corrige) {
+    blocTitre.appendChild(creer("p", "sous-titre-rangee",
+      "Aucun titre ne s'écrit exactement « " + titreRecherche + " » : voici les plus ressemblants."));
+  }
+  entete.appendChild(blocTitre);
   const effacer = creer("button", "bouton-texte", "Effacer");
   effacer.type = "button";
   effacer.addEventListener("click", function () {
@@ -340,10 +545,25 @@ function afficherResultats(resultats, titreRecherche) {
   }
 
   const grille = creer("div", "grille");
-  for (const media of resultats) {
-    grille.appendChild(creerCarte(media));
+  // Animés : une seule carte par animé, toutes saisons confondues
+  const cartes = resultats[0].type === "ANIME"
+    ? regrouperSaisons(resultats)
+    : resultats.map(m => ({ media: m, taille: 1 }));
+  for (const { media, taille } of cartes.slice(0, 18)) {
+    let infos;
+    if (taille > 1) {
+      infos = (media.startDate.year || "?") + " · toutes les saisons";
+    }
+    grille.appendChild(creerCarte(media, infos));
   }
   zone.appendChild(grille);
+}
+
+// Le message à afficher quand AniList ne répond pas
+function messageErreur(erreur) {
+  return erreur && erreur.tropDeDemandes
+    ? "AniList reçoit trop de demandes en ce moment. Patiente une minute, puis réessaie."
+    : "Impossible de contacter AniList. Vérifie ta connexion et réessaie.";
 }
 
 // Affiche un message (chargement, erreur…) dans une zone donnée
@@ -355,6 +575,7 @@ function afficherMessage(zone, texte) {
 // Chaque recherche reçoit un numéro. Si on tape vite, plusieurs recherches partent :
 // on n'affiche que la réponse de la DERNIÈRE (les plus anciennes sont ignorées).
 let numeroRecherche = 0;
+const recherchesFaites = new Map(); // « ANIME|frieren » → résultats déjà reçus
 
 async function lancerRecherche(texte, type) {
   const zone = document.getElementById("resultats");
@@ -367,13 +588,26 @@ async function lancerRecherche(texte, type) {
   // try / catch : on « essaie » le code, et s'il y a une erreur, on l'« attrape »
   // pour afficher un message clair au lieu de laisser la page planter.
   try {
-    const donnees = await appelerAniList(REQUETE_RECHERCHE, { search: texte, type: type });
+    // Déjà cherché il y a peu ? On réutilise la réponse (AniList limite le nombre de demandes)
+    const cle = type + "|" + simplifier(texte);
+    if (!recherchesFaites.has(cle)) {
+      const donnees = await appelerAniList(REQUETE_RECHERCHE, { search: texte, type: type });
+      let resultats = donnees.Page.media;
+      let corrige = false;
+      // Rien trouvé ? Peut-être une faute de frappe : on tente la recherche tolérante
+      if (resultats.length === 0) {
+        resultats = await rechercheTolerante(texte, type);
+        corrige = resultats.length > 0;
+      }
+      recherchesFaites.set(cle, { resultats: resultats, corrige: corrige });
+    }
     if (monNumero !== numeroRecherche) return; // une recherche plus récente est partie entre-temps
-    afficherResultats(donnees.Page.media, texte);
+    const { resultats, corrige } = recherchesFaites.get(cle);
+    afficherResultats(resultats, texte, corrige);
   } catch (erreur) {
     if (monNumero !== numeroRecherche) return;
     console.error(erreur);
-    afficherMessage(zone, "Impossible de contacter AniList. Vérifie ta connexion et réessaie.");
+    afficherMessage(zone, messageErreur(erreur));
   }
 }
 
@@ -401,7 +635,7 @@ formulaire.addEventListener("submit", function (evenement) {
 });
 
 // Recherche instantanée : on attend que la personne arrête de taper
-// pendant 350 millisecondes, puis on cherche (inutile d'interroger AniList à chaque lettre).
+// pendant 450 millisecondes, puis on cherche (inutile d'interroger AniList à chaque lettre).
 let minuteurRecherche = null;
 champ.addEventListener("input", function () {
   clearTimeout(minuteurRecherche);
@@ -414,7 +648,7 @@ champ.addEventListener("input", function () {
   if (texte.length < 2) return; // une seule lettre : trop vague
   minuteurRecherche = setTimeout(function () {
     lancerRecherche(texte, typeChoisi());
-  }, 350);
+  }, 450);
 });
 
 // Quand on change Animé ↔ Manga alors qu'un titre est déjà tapé,
@@ -502,6 +736,17 @@ function afficherMonEspace() {
 // Une seule requête, mais plusieurs listes : GraphQL permet de donner un « surnom »
 // à chaque morceau (animes: … mangas: …) pour en demander plusieurs d'un coup.
 
+// La date de sortie d'un titre à venir : « Sortie le 8 janv. 2027 », « Sortie en avril 2027 »…
+function dateDeSortie(media) {
+  const d = media.startDate || {};
+  if (d.year && d.month && d.day) {
+    return "Sortie le " + new Date(d.year, d.month - 1, d.day).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  }
+  if (d.year && d.month) return "Sortie en " + NOMS_MOIS[d.month - 1] + " " + d.year;
+  if (d.year) return "Sortie en " + d.year;
+  return "Date de sortie inconnue";
+}
+
 // La saison d'animés en cours (AniList découpe l'année en 4 saisons)
 function saisonActuelle() {
   const maintenant = new Date();
@@ -520,6 +765,9 @@ const REQUETE_TENDANCES = `
     }
     mangas: Page(perPage: 15) {
       media(type: MANGA, sort: TRENDING_DESC, isAdult: false) { ${CHAMPS_CARTE} }
+    }
+    aVenir: Page(perPage: 15) {
+      media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) { ${CHAMPS_CARTE} }
     }
     classiquesAnimes: Page(perPage: 15) {
       media(type: ANIME, sort: SCORE_DESC, isAdult: false, popularity_greater: 150000) { ${CHAMPS_CARTE} }
@@ -569,6 +817,7 @@ async function afficherTendances() {
   const rangees = [
     ["Tendances animés", animes, "Ce que tout le monde regarde en ce moment"],
     [saison.nom + " " + saison.annee, donnees.saison.media, "Les animés de la saison en cours"],
+    ["À venir", donnees.aVenir.media.map(m => creerCarte(m, dateDeSortie(m))), "Les prochains animés les plus attendus"],
     ["Tendances mangas", mangas, "Ce que tout le monde lit en ce moment"],
     ["Incontournables : animés", donnees.classiquesAnimes.media, "Les mieux notés sur AniList"],
     ["Incontournables : mangas", donnees.classiquesMangas.media, "Les mieux notés sur AniList"],
@@ -602,13 +851,14 @@ const REQUETE_FICHE = `
       format
       status
       episodes
-      nextAiringEpisode { episode }
-      streamingEpisodes { title }
+      duration
+      nextAiringEpisode { episode airingAt }
+      streamingEpisodes { title thumbnail url }
       chapters
       volumes
       averageScore
       genres
-      startDate { year }
+      startDate { year month day }
       siteUrl
       studios(isMain: true) { nodes { name } }
       staff(perPage: 10, sort: RELEVANCE) { edges { role node { name { full } } } }
@@ -778,6 +1028,10 @@ function afficherFiche(media) {
   }
   colonneDroite.appendChild(genres);
 
+  // Animés : le choix de la saison (rempli un peu plus tard, voir afficherSaisonsEtEpisodes)
+  const zoneSaisons = creer("section", "zone-saisons");
+  colonneDroite.appendChild(zoneSaisons);
+
   // --- La barre d'actions : noter, liste, bande-annonce
   const actions = creer("div", "fiche-actions");
   const panneau = creerPanneauJournal(media); // fabriqué maintenant, placé un peu plus bas
@@ -868,7 +1122,7 @@ function afficherFiche(media) {
   }
 
   if (media.type === "ANIME") {
-    afficherEpisodes(zoneListe, media);
+    afficherSaisonsEtEpisodes(zoneSaisons, zoneListe, media);
   } else {
     afficherTomes(zoneListe, media); // va chercher les couvertures chez MangaDex
   }
@@ -904,6 +1158,166 @@ function adresseBandeAnnonce(media) {
   return null;
 }
 
+// --- Les saisons d'un animé ------------------------------------------------------
+// Toutes les saisons (et films) reliées par « suite / préquelle » forment une famille.
+// AniList ne donne que les voisins directs : on avance donc de proche en proche,
+// deux crans à la fois (les voisins, et les voisins des voisins).
+
+const RESUME_SAISON = "id type format status title { romaji english } coverImage { medium } " +
+  "startDate { year month day } episodes streamingEpisodes { title }";
+
+const REQUETE_FAMILLE = `
+  query ($ids: [Int]) {
+    Page(perPage: 50) {
+      media(id_in: $ids) {
+        ${RESUME_SAISON}
+        relations { edges { relationType node {
+          ${RESUME_SAISON}
+          relations { edges { relationType node { id type } } }
+        } } }
+      }
+    }
+  }
+`;
+
+// Les familles déjà trouvées, pour ne pas les redemander en changeant de saison
+const famillesConnues = new Map(); // numéro d'un titre → sa famille
+
+async function trouverFamille(media) {
+  if (famillesConnues.has(media.id)) return famillesConnues.get(media.id);
+
+  const famille = new Map();   // numéro → résumé de la saison
+  const complets = new Set();  // titres dont on connaît déjà les voisins
+  let aDemander = [media.id];
+  let tours = 0;
+  while (aDemander.length > 0 && famille.size < 25 && tours < 6) {
+    tours++;
+    const donnees = await appelerAniList(REQUETE_FAMILLE, { ids: aDemander });
+    const suivants = new Set();
+    for (const saison of donnees.Page.media) {
+      famille.set(saison.id, saison);
+      complets.add(saison.id);
+      for (const lien of liensDeSaison(saison)) {
+        const voisin = lien.node;
+        if (voisin.format === "MUSIC") continue; // les clips ne sont pas des saisons
+        famille.set(voisin.id, voisin);
+        complets.add(voisin.id);
+        for (const lien2 of liensDeSaison(voisin)) suivants.add(lien2.node.id);
+      }
+    }
+    aDemander = [...suivants].filter(id => !complets.has(id));
+  }
+
+  const liste = [...famille.values()].sort((a, b) => valeurDate(a) - valeurDate(b));
+  for (const saison of liste) famillesConnues.set(saison.id, liste);
+  return liste;
+}
+
+// Le petit nom d'une saison, tiré de son titre :
+// « Attack on Titan Season 3 Part 2 » (dans la famille « Attack on Titan ») → « Saison 3 partie 2 »
+function nomDeSaison(saison, premiere, rangSerie) {
+  // On compare les titres anglais si les deux en ont un, sinon les titres japonais
+  const langue = saison.title.english && premiere.title.english ? "english" : "romaji";
+  const motsSaison = saison.title[langue].split(/\s+/);
+  const motsPremiere = premiere.title[langue].split(/\s+/);
+  let communs = 0;
+  while (communs < motsPremiere.length && communs < motsSaison.length &&
+         simplifier(motsSaison[communs]).replace(/[^a-z0-9]/g, "") === simplifier(motsPremiere[communs]).replace(/[^a-z0-9]/g, "")) {
+    communs++;
+  }
+  let reste = communs > 0 ? motsSaison.slice(communs).join(" ") : saison.title[langue];
+  reste = reste.replace(/^[\s:\-–—~]+|[\s~]+$/g, ""); // ponctuation au début ou à la fin
+
+  // Quelques traductions des mots qui reviennent souvent
+  reste = reste
+    .replace(/\bThe Final Season\b|\bFinal Season\b/i, "Saison finale")
+    .replace(/\b(\d+)(?:st|nd|rd|th) Season\b/i, "Saison $1")
+    .replace(/\bSeason (\d+)\b/i, "Saison $1")
+    .replace(/\bPart (\d+)\b/i, "partie $1")
+    .replace(/\bCour (\d+)\b/i, "partie $1")
+    .replace(/\bThe Movie\b/i, "le film");
+
+  if (reste) return reste.charAt(0).toUpperCase() + reste.slice(1);
+  if (FORMATS_SERIE.includes(saison.format)) return "Saison " + rangSerie;
+  return traduire(FORMATS, saison.format) || "Épisode spécial";
+}
+
+// Dessine le choix des saisons sur la fiche : une petite carte par saison
+function dessinerSaisons(zone, famille, media) {
+  zone.innerHTML = "";
+  if (famille.length < 2) return;
+
+  zone.appendChild(creer("h2", "", "Saisons et films (" + famille.length + ")"));
+  zone.appendChild(creer("p", "message-petit", "Choisis la saison que tu veux voir et noter."));
+  const rangee = creer("div", "saisons");
+  const premiere = representant(famille);
+  let rangSerie = 0;
+  for (const saison of famille) {
+    if (FORMATS_SERIE.includes(saison.format)) rangSerie++;
+    const actuelle = saison.id === media.id;
+    const lien = creer("a", "saison" + (actuelle ? " actuelle" : ""));
+    lien.href = "#/anime/" + saison.id;
+    if (actuelle) lien.setAttribute("aria-current", "page");
+
+    const image = document.createElement("img");
+    image.src = saison.coverImage.medium;
+    image.alt = "";
+    image.loading = "lazy";
+    lien.appendChild(image);
+
+    const texte = creer("span", "saison-texte");
+    texte.appendChild(creer("span", "saison-format", traduire(FORMATS, saison.format) || "Autre"));
+    texte.appendChild(creer("span", "saison-nom", nomDeSaison(saison, premiere, rangSerie)));
+    const details = [];
+    if (saison.startDate.year) details.push(saison.startDate.year);
+    else if (saison.status === "NOT_YET_RELEASED") details.push("À venir");
+    if (saison.episodes) details.push(saison.episodes + " ép.");
+    texte.appendChild(creer("span", "saison-details", details.join(" · ")));
+    lien.appendChild(texte);
+
+    // Ta note pour cette saison, si tu l'as déjà notée
+    const etat = etatDuTitre(saison.id);
+    if (etat.dansLeJournal) {
+      lien.appendChild(creer("span", "saison-note", etat.derniereNote ? "★ " + noteEnChiffres(etat.derniereNote) : "✓"));
+    }
+    lien.title = saison.title.english || saison.title.romaji;
+    rangee.appendChild(lien);
+  }
+  zone.appendChild(rangee);
+  // La saison affichée est centrée dans la rangée (utile quand il y en a beaucoup)
+  const actuelle = rangee.querySelector(".actuelle");
+  if (actuelle) rangee.scrollLeft = actuelle.offsetLeft - rangee.clientWidth / 2 + actuelle.clientWidth / 2;
+}
+
+// Sur AniList, les titres d'épisodes de certaines saisons sont faux : ce sont ceux
+// de la saison 1 recopiés. On les repère en les comparant aux saisons précédentes.
+function titresEpisodesFiables(media, famille) {
+  const miens = media.streamingEpisodes.map(e => e.title);
+  if (miens.length === 0) return true;
+  for (const autre of famille) {
+    if (autre.id === media.id || valeurDate(autre) >= valeurDate(media)) continue;
+    const siens = new Set(autre.streamingEpisodes.map(e => e.title));
+    const enCommun = miens.filter(t => siens.has(t)).length;
+    if (enCommun >= miens.length / 2) return false;
+  }
+  return true;
+}
+
+async function afficherSaisonsEtEpisodes(zoneSaisons, zoneEpisodes, media) {
+  zoneEpisodes.appendChild(creer("h2", "", "Épisodes"));
+  zoneEpisodes.appendChild(creerSquelettes(4, "grille-episodes"));
+  let famille = [media];
+  try {
+    famille = await trouverFamille(media);
+  } catch (erreur) {
+    console.warn("Saisons indisponibles :", erreur); // pas grave : on affiche quand même les épisodes
+  }
+  if (!zoneEpisodes.isConnected) return; // une autre fiche a été ouverte entre-temps
+  dessinerSaisons(zoneSaisons, famille, media);
+  zoneEpisodes.innerHTML = "";
+  afficherEpisodes(zoneEpisodes, media, titresEpisodesFiables(media, famille));
+}
+
 async function ouvrirFiche(id) {
   const page = document.getElementById("page-fiche");
   page.innerHTML = "";
@@ -928,7 +1342,7 @@ async function ouvrirFiche(id) {
     afficherFiche(donnees.Media);
   } catch (erreur) {
     console.error(erreur);
-    afficherMessage(page, "Impossible de charger cette fiche. Vérifie ta connexion et réessaie.");
+    afficherMessage(page, erreur.tropDeDemandes ? messageErreur(erreur) : "Impossible de charger cette fiche. Vérifie ta connexion et réessaie.");
   }
 }
 
@@ -968,49 +1382,274 @@ function remplirListe(conteneur, total, fabriquer) {
   }
 }
 
-function afficherEpisodes(zone, media) {
-  // AniList donne quelques titres d'épisodes, sous la forme « Episode 12 - Titre ».
-  // On les range dans un objet : titres[12] = "Titre".
-  const titres = {};
+// --- Les épisodes que tu as vus -------------------------------------------------
+// Gardés dans le navigateur, par titre : { "154587": [1, 2, 3], … }
+const CLE_EPISODES = "oshi-episodes";
+
+function lireEpisodesVus() {
+  try {
+    const donnees = JSON.parse(localStorage.getItem(CLE_EPISODES));
+    return donnees && typeof donnees === "object" && !Array.isArray(donnees) ? donnees : {};
+  } catch (erreur) {
+    return {};
+  }
+}
+
+function episodesVus(mediaId) {
+  return new Set(lireEpisodesVus()[mediaId] || []);
+}
+
+function enregistrerEpisodesVus(mediaId, ensemble) {
+  const tous = lireEpisodesVus();
+  if (ensemble.size === 0) delete tous[mediaId];
+  else tous[mediaId] = [...ensemble].sort((a, b) => a - b);
+  localStorage.setItem(CLE_EPISODES, JSON.stringify(tous));
+}
+
+// 672 minutes → « 11 h 12 min »
+function dureeLisible(minutes) {
+  if (minutes < 60) return minutes + " min";
+  const heures = Math.floor(minutes / 60);
+  return heures + " h" + (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") + " min" : "");
+}
+
+// Combien d'épisodes par « bloc » quand une série est très longue (One Piece…)
+const TAILLE_BLOC = 100;
+
+// « fiables » : faux si les titres d'AniList sont ceux d'une autre saison (on les cache alors)
+function afficherEpisodes(zone, media, fiables) {
+  // AniList donne les titres de certains épisodes sous la forme « Episode 12 - Titre »,
+  // avec une petite image et un lien vers le site où le regarder.
+  const infos = {}; // infos[12] = { titre, image, lien }
   let plusGrandNumero = 0;
-  for (const episode of media.streamingEpisodes) {
-    const morceaux = episode.title.match(/^Episode (\d+)\s*-\s*(.+)$/i);
-    if (morceaux) {
+  if (fiables) {
+    for (const episode of media.streamingEpisodes) {
+      const morceaux = episode.title.match(/^Episode (\d+)\s*-\s*(.+)$/i);
+      if (!morceaux) continue;
       const numero = Number(morceaux[1]);
-      titres[numero] = morceaux[2];
+      infos[numero] = {
+        titre: morceaux[2],
+        image: /^https:\/\//.test(episode.thumbnail || "") ? episode.thumbnail : null,
+        // Les liens sont parfois en « http:// » : on les passe en « https:// », plus sûr
+        lien: /^https?:\/\//.test(episode.url || "") ? episode.url.replace(/^http:/, "https:") : null,
+      };
       plusGrandNumero = Math.max(plusGrandNumero, numero);
     }
   }
 
   // Le nombre d'épisodes :
-  // - s'il est connu (série terminée), on le prend ;
+  // - s'il est connu (série terminée ou prévue), on le prend ;
   // - sinon (série en cours), c'est le numéro du prochain épisode moins 1 ;
   // - sinon, le plus grand numéro trouvé dans les titres.
+  const prochain = media.nextAiringEpisode;
   let total = media.episodes;
-  if (!total && media.nextAiringEpisode) total = media.nextAiringEpisode.episode - 1;
+  if (!total && prochain) total = prochain.episode - 1;
   if (!total) total = plusGrandNumero;
+  // Les épisodes déjà sortis (les suivants ne peuvent pas encore être cochés)
+  const sortis = prochain ? prochain.episode - 1 : (media.status === "NOT_YET_RELEASED" ? 0 : total);
+
+  const entete = creer("div", "episodes-entete");
+  entete.appendChild(creer("h2", "", "Épisodes"));
+  zone.appendChild(entete);
 
   if (!total) {
-    ajouterTitreSection(zone, "Épisodes");
-    zone.appendChild(creer("p", "message-petit", "Aucun épisode connu pour l'instant."));
+    zone.appendChild(creer("p", "message-petit", media.status === "NOT_YET_RELEASED"
+      ? "Cet animé n'est pas encore sorti." : "Aucun épisode connu pour l'instant."));
     return;
   }
 
-  ajouterTitreSection(zone, "Épisodes (" + total + ")");
-  if (media.nextAiringEpisode) {
-    zone.appendChild(creer("p", "message-petit",
-      "Série en cours : l'épisode " + media.nextAiringEpisode.episode + " n'est pas encore sorti."));
+  // Le résumé : « 28 épisodes · 24 min chacun · 11 h 12 min au total »
+  const resume = [accorder(total, "épisode", "épisodes")];
+  if (media.duration) {
+    resume.push(media.duration + " min" + (total > 1 ? " chacun" : ""));
+    if (total > 1) resume.push(dureeLisible(media.duration * total) + " au total");
+  }
+  entete.appendChild(creer("p", "message-petit", resume.join(" · ")));
+
+  // Le prochain épisode d'une série en cours, avec sa date de sortie
+  if (prochain && prochain.airingAt) {
+    const quand = new Date(prochain.airingAt * 1000);
+    const jours = Math.ceil((quand - Date.now()) / 86400000);
+    const encart = creer("p", "prochain-episode");
+    encart.appendChild(creer("strong", "", "Prochain épisode : n° " + prochain.episode));
+    encart.append(" · " + quand.toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) +
+      (jours > 0 ? " (dans " + accorder(jours, "jour", "jours") + ")" : ""));
+    zone.appendChild(encart);
   }
 
-  const liste = creer("ol", "liste-episodes");
-  zone.appendChild(liste);
-  remplirListe(liste, total, function (numero) {
-    const ligne = creer("li");
-    ligne.appendChild(creer("span", "episode-numero", String(numero)));
-    // Si on ne connaît pas le titre, on écrit simplement « Épisode 12 »
-    ligne.appendChild(creer("span", "episode-titre", titres[numero] || "Épisode " + numero));
-    return ligne;
+  // --- Ta progression : barre + boutons
+  let vus = episodesVus(media.id);
+  const progression = creer("div", "progression");
+  const texteProgression = creer("p", "progression-texte");
+  const barre = creer("div", "progression-barre");
+  const remplissage = creer("div", "progression-remplie");
+  barre.appendChild(remplissage);
+  const boutons = creer("div", "progression-boutons");
+  const toutVu = creer("button", "bouton-texte", "Tout marquer comme vu");
+  toutVu.type = "button";
+  const rienVu = creer("button", "bouton-texte", "Tout décocher");
+  rienVu.type = "button";
+  boutons.appendChild(toutVu);
+  boutons.appendChild(rienVu);
+  progression.appendChild(texteProgression);
+  progression.appendChild(barre);
+  progression.appendChild(boutons);
+  zone.appendChild(progression);
+
+  // Le message de fin : « Tu as tout vu ! Note cette saison »
+  const fin = creer("div", "episodes-fin");
+  fin.appendChild(creer("span", "", "🎉 Tu as vu tous les épisodes !"));
+  const noter = creer("button", "bouton-principal", "Noter cette saison");
+  noter.type = "button";
+  noter.addEventListener("click", function () {
+    const bouton = document.querySelector(".fiche-actions .bouton-principal");
+    if (bouton) bouton.click(); // le même effet que le bouton « Noter » de la fiche
   });
+  fin.appendChild(noter);
+  zone.appendChild(fin);
+
+  if (!fiables) {
+    zone.appendChild(creer("p", "note-langue",
+      "Les titres d'épisodes donnés par AniList pour cette saison sont ceux d'une autre saison : on n'affiche que les numéros."));
+  }
+
+  // --- Les blocs de 100 épisodes pour les très longues séries
+  const nombreDeBlocs = Math.ceil(total / TAILLE_BLOC);
+  // Au départ, on ouvre le bloc qui contient le premier épisode pas encore vu
+  let premierNonVu = 1;
+  while (premierNonVu <= total && vus.has(premierNonVu)) premierNonVu++;
+  let bloc = Math.min(Math.floor((premierNonVu - 1) / TAILLE_BLOC), nombreDeBlocs - 1);
+  if (nombreDeBlocs > 1) {
+    const choix = [];
+    for (let i = 0; i < nombreDeBlocs; i++) {
+      choix.push([String(i), (i * TAILLE_BLOC + 1) + "–" + Math.min((i + 1) * TAILLE_BLOC, total)]);
+    }
+    const pilules = creerPilules("bloc-episodes", choix, String(bloc), function (valeur) {
+      bloc = Number(valeur);
+      dessinerGrille();
+    }, "choix-blocs");
+    zone.appendChild(pilules);
+  }
+
+  const grille = creer("ol", "grille-episodes");
+  // Des cartes avec image seulement si la plupart des épisodes en ont une ;
+  // sinon, des cartes compactes (numéro + titre), qui prennent moins de place
+  const avecImage = Object.values(infos).filter(i => i.image).length;
+  if (avecImage < total / 2) grille.classList.add("sans-images");
+  let imagesEnErreur = 0;
+  zone.appendChild(grille);
+
+  function mettreAJourProgression() {
+    const nombre = [...vus].filter(n => n <= total).length;
+    texteProgression.textContent = "Ta progression : " + nombre + " / " + total + (nombre > 1 ? " épisodes vus" : " épisode vu");
+    remplissage.style.width = (nombre / total * 100) + "%";
+    fin.hidden = !(sortis > 0 && nombre >= sortis);
+    rienVu.disabled = nombre === 0;
+    toutVu.disabled = nombre >= sortis;
+  }
+
+  function changerVus(nouveaux) {
+    vus = nouveaux;
+    enregistrerEpisodesVus(media.id, vus);
+    dessinerGrille();
+    mettreAJourProgression();
+  }
+
+  function dessinerGrille() {
+    grille.innerHTML = "";
+    const debut = bloc * TAILLE_BLOC + 1;
+    const finBloc = Math.min(debut + TAILLE_BLOC - 1, total);
+    grille.start = debut;
+    for (let numero = debut; numero <= finBloc; numero++) {
+      grille.appendChild(creerEpisode(numero));
+    }
+  }
+
+  function creerEpisode(numero) {
+    const info = infos[numero] || {};
+    const vu = vus.has(numero);
+    const pasSorti = numero > sortis;
+    const element = creer("li", "episode" + (vu ? " vu" : "") + (pasSorti ? " pas-sorti" : ""));
+
+    // Le grand bouton : cliquer dessus coche ou décoche l'épisode
+    const bouton = creer("button", "episode-bouton");
+    bouton.type = "button";
+    bouton.disabled = pasSorti;
+    bouton.setAttribute("aria-pressed", vu ? "true" : "false");
+    bouton.title = pasSorti ? "Pas encore sorti" : (vu ? "Marquer comme pas vu" : "Marquer comme vu");
+
+    const vignette = creer("span", "episode-vignette");
+    vignette.appendChild(creer("span", "episode-grand-numero", String(numero)));
+    if (info.image) {
+      const image = document.createElement("img");
+      image.src = info.image;
+      image.alt = "";
+      image.loading = "lazy";
+      // Si l'image ne se charge pas, on la retire : le grand numéro reste visible.
+      // Si plusieurs images échouent, on passe toute la grille en cartes compactes.
+      image.addEventListener("error", function () {
+        image.remove();
+        imagesEnErreur++;
+        if (imagesEnErreur >= 3) grille.classList.add("sans-images");
+      });
+      vignette.appendChild(image);
+    }
+    vignette.appendChild(creer("span", "episode-coche", "✓"));
+    bouton.appendChild(vignette);
+
+    // Avec un titre : « ÉPISODE 12 » en petit, puis le titre. Sans titre : « Épisode 12 » seul.
+    const texte = creer("span", "episode-texte");
+    if (info.titre) texte.appendChild(creer("span", "episode-numero", "Épisode " + numero));
+    texte.appendChild(creer("span", "episode-titre", info.titre || "Épisode " + numero));
+    if (pasSorti) texte.appendChild(creer("span", "episode-numero", "Pas encore sorti"));
+    bouton.appendChild(texte);
+    bouton.addEventListener("click", function () {
+      const nouveaux = new Set(vus);
+      if (vu) nouveaux.delete(numero);
+      else nouveaux.add(numero);
+      changerVus(nouveaux);
+    });
+    element.appendChild(bouton);
+
+    // Les petites actions, visibles au survol : « Vu jusqu'ici » et « Regarder »
+    if (!pasSorti) {
+      const actions = creer("span", "episode-actions");
+      if (numero > 1) {
+        const jusquIci = creer("button", "episode-action", "Vu jusqu'ici");
+        jusquIci.type = "button";
+        jusquIci.title = "Marquer les épisodes 1 à " + numero + " comme vus";
+        jusquIci.addEventListener("click", function () {
+          const nouveaux = new Set(vus);
+          for (let n = 1; n <= numero; n++) nouveaux.add(n);
+          changerVus(nouveaux);
+        });
+        actions.appendChild(jusquIci);
+      }
+      if (info.lien) {
+        const regarder = creer("a", "episode-action", "Regarder ↗");
+        regarder.href = info.lien;
+        regarder.target = "_blank";
+        regarder.rel = "noopener";
+        actions.appendChild(regarder);
+      }
+      if (actions.children.length) element.appendChild(actions);
+    }
+    return element;
+  }
+
+  toutVu.addEventListener("click", function () {
+    const nouveaux = new Set(vus);
+    for (let n = 1; n <= sortis; n++) nouveaux.add(n);
+    changerVus(nouveaux);
+  });
+  rienVu.addEventListener("click", function () {
+    const anciens = vus;
+    changerVus(new Set());
+    notifier("Progression remise à zéro", { texte: "Annuler", quandOnClique: function () { changerVus(anciens); } });
+  });
+
+  dessinerGrille();
+  mettreAJourProgression();
 }
 
 
@@ -1813,8 +2452,11 @@ function creerBoutonsSauvegarde() {
 
 function exporterJournal() {
   // JSON.stringify(…, null, 2) : texte bien indenté, lisible par un humain
-  // La sauvegarde contient le journal ET la liste « À voir / À lire »
-  const texte = JSON.stringify({ application: "Oshi", version: 2, entrees: lireJournal(), aVoir: lireListe() }, null, 2);
+  // La sauvegarde contient le journal, la liste « À voir / À lire » et les épisodes vus
+  const texte = JSON.stringify({
+    application: "Oshi", version: 3,
+    entrees: lireJournal(), aVoir: lireListe(), episodesVus: lireEpisodesVus(),
+  }, null, 2);
   // Un « Blob » est un fichier fabriqué en mémoire ; on crée un lien vers lui et on « clique » dessus
   const fichier = new Blob([texte], { type: "application/json" });
   const lien = document.createElement("a");
@@ -1894,6 +2536,17 @@ async function importerJournal(fichier) {
       }
     }
     enregistrerListe(liste);
+  }
+
+  // Les épisodes vus (sauvegardes version 3) : on additionne avec ceux déjà cochés
+  if (donnees && donnees.episodesVus && typeof donnees.episodesVus === "object") {
+    const tous = lireEpisodesVus();
+    for (const [cle, numeros] of Object.entries(donnees.episodesVus)) {
+      if (!/^\d+$/.test(cle) || !Array.isArray(numeros)) continue;
+      const valables = numeros.filter(n => Number.isInteger(n) && n >= 1 && n <= 10000);
+      tous[cle] = [...new Set([...(tous[cle] || []), ...valables])].sort((a, b) => a - b);
+    }
+    localStorage.setItem(CLE_EPISODES, JSON.stringify(tous));
   }
 
   afficherPageJournal();

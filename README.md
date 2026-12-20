@@ -6,14 +6,17 @@ Un journal d'animés et de mangas façon Letterboxd : recherche un titre, ouvre 
 
 ## Fonctionnalités
 
-- **Accueil** : recherche instantanée (les résultats arrivent pendant que tu tapes, touche `/` pour y aller), « Ton espace » avec ta liste et tes derniers titres, rangées Tendances, Saison en cours et Incontournables
+- **Accueil** : recherche instantanée (les résultats arrivent pendant que tu tapes, touche `/` pour y aller), « Ton espace » avec ta liste et tes derniers titres, rangées Tendances, Saison en cours, À venir (les prochains animés attendus) et Incontournables
+- **Recherche** : une seule carte par animé (toutes ses saisons sont regroupées) ; une faute de frappe (« narto », « frier ») propose quand même les titres les plus ressemblants
 - **Cartes** : score AniList, ta note si le titre est dans ton journal, et un signet pour l'ajouter à ta liste en un clic
-- **Fiche** : bannière et couleurs tirées de la couverture, score et popularité, bande-annonce, résumé repliable, personnages, épisodes ou tomes (couvertures japonaises ou françaises), œuvres du même univers et recommandations
+- **Fiche** : bannière et couleurs tirées de la couverture, score et popularité, bande-annonce, résumé repliable, personnages, tomes (couvertures japonaises ou françaises), œuvres du même univers et recommandations
+- **Saisons** : sur la fiche d'un animé, toutes ses saisons, films et spéciaux, pour choisir celle à voir et à noter
+- **Épisodes** : vignettes, coche « vu », « Vu jusqu'ici », barre de progression, date du prochain épisode, découpage par 100 pour les longues séries
 - **Noter** : de ½ à 5 étoiles, date et avis, enregistrés dans le navigateur
 - **Mon journal** : entrées par mois, vue Liste ou Affiches, recherche, filtre, modification, suppression annulable
 - **Ma liste « À voir / À lire »** : un titre noté en sort tout seul ; le nombre de titres s'affiche dans le menu
 - **Statistiques** : chiffres clés, répartition des notes, activité sur 12 mois, genres préférés et titres les mieux notés
-- **Sauvegarde** : export et import du journal et de la liste dans un fichier `.json`
+- **Sauvegarde** : export et import du journal, de la liste et des épisodes vus dans un fichier `.json`
 - **Sur téléphone** : barre d'onglets en bas de l'écran, comme une application
 
 ## Lancer le site
