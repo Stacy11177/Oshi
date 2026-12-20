@@ -30,7 +30,7 @@ const ANILIST_URL = "https://graphql.anilist.co";
 // La recherche et la fiche l'utilisent toutes les deux.
 // « async » signifie que la fonction prend du temps (elle attend Internet).
 // À l'intérieur, « await » veut dire : attends la réponse avant de continuer.
-async function appelerAniList(requete, variables) {
+async function appelerAniList(requete, variables, dejaReessaye) {
   const reponse = await fetch(ANILIST_URL, {
     method: "POST", // on ENVOIE une requête
     headers: {
@@ -41,9 +41,19 @@ async function appelerAniList(requete, variables) {
     body: JSON.stringify({ query: requete, variables: variables }),
   });
 
-  // Si AniList répond avec une erreur, on s'arrête ici.
   // Le code 429 veut dire « trop de demandes » : AniList n'accepte qu'environ
-  // 30 demandes par minute. On le signale pour afficher un message clair.
+  // 30 demandes par minute. Plutôt que d'abandonner, on patiente le temps
+  // qu'il nous indique (au plus une minute), puis on réessaie UNE fois.
+  if (reponse.status === 429 && !dejaReessaye) {
+    const reprise = Number(reponse.headers.get("X-RateLimit-Reset")); // heure de reprise, en secondes
+    const secondes = reprise ? Math.ceil(reprise - Date.now() / 1000) : 20;
+    const attente = Math.min(Math.max(secondes, 2), 60);
+    prevenirAttente(attente);
+    await new Promise(fini => setTimeout(fini, attente * 1000));
+    return appelerAniList(requete, variables, true);
+  }
+
+  // Si AniList répond avec une autre erreur, on s'arrête ici.
   if (!reponse.ok) {
     const erreur = new Error("AniList a répondu avec le code " + reponse.status);
     erreur.tropDeDemandes = reponse.status === 429;
@@ -53,6 +63,15 @@ async function appelerAniList(requete, variables) {
   // .json() transforme le texte reçu en objet JavaScript
   const donnees = await reponse.json();
   return donnees.data;
+}
+
+// Prévient (une seule fois, même si plusieurs demandes attendent) qu'on patiente
+let attenteAnnoncee = false;
+function prevenirAttente(secondes) {
+  if (attenteAnnoncee) return;
+  attenteAnnoncee = true;
+  notifier("AniList est très demandé : nouvel essai automatique dans " + secondes + " s…");
+  setTimeout(() => { attenteAnnoncee = false; }, secondes * 1000);
 }
 
 
@@ -421,33 +440,39 @@ function regrouperSaisons(medias) {
 
 // --- La recherche tolérante aux fautes de frappe ---------------------------------
 // AniList ne trouve que les mots exacts : « narto » ou « one pice » ne donnent rien.
-// Quand c'est le cas, on compare ce qui a été tapé aux 1 000 titres les plus
+// Quand c'est le cas, on compare ce qui a été tapé aux 2 000 titres les plus
 // populaires (notre « dictionnaire ») et on propose les plus ressemblants.
 
-// Le dictionnaire est téléchargé une fois, puis gardé 7 jours dans le navigateur.
-async function chargerDictionnaire(type) {
-  const cle = "oshi-dictionnaire-" + type;
-  try {
-    const garde = JSON.parse(localStorage.getItem(cle));
-    if (garde && Date.now() - garde.date < 7 * 24 * 3600 * 1000) return garde.titres;
-  } catch (erreur) { /* dictionnaire abîmé : on le retélécharge */ }
+// Le dictionnaire : les 2 000 titres les plus populaires, rangés dans le site lui-même
+// (dossier « donnees »). Le lire ne coûte donc AUCUNE demande à AniList.
+// On garde la « promesse » de chargement : même si trois recherches en ont besoin
+// en même temps, le fichier n'est lu qu'une seule fois.
+const dictionnaires = {};
+// L'ancienne version gardait le dictionnaire dans le navigateur : on fait le ménage
+localStorage.removeItem("oshi-dictionnaire-ANIME");
+localStorage.removeItem("oshi-dictionnaire-MANGA");
 
-  // 20 pages de 50 titres, demandées d'un seul coup grâce aux « surnoms » (p1, p2…)
-  let morceaux = "";
-  for (let page = 1; page <= 20; page++) {
-    morceaux += `p${page}: Page(page: ${page}, perPage: 50) {
-      media(type: ${type}, sort: POPULARITY_DESC, isAdult: false) { id title { romaji english } } } `;
+function chargerDictionnaire(type) {
+  if (!dictionnaires[type]) {
+    dictionnaires[type] = lireDictionnaire(type).catch(erreur => {
+      delete dictionnaires[type]; // en cas d'échec, on pourra réessayer plus tard
+      throw erreur;
+    });
   }
-  const donnees = await appelerAniList("query { " + morceaux + "}", {});
-  // On ne garde que l'essentiel : [numéro, titre japonais, titre anglais], du plus au moins populaire
-  const titres = [];
-  for (let page = 1; page <= 20; page++) {
-    for (const m of donnees["p" + page].media) titres.push([m.id, m.title.romaji || "", m.title.english || ""]);
-  }
+  return dictionnaires[type];
+}
+
+async function lireDictionnaire(type) {
   try {
-    localStorage.setItem(cle, JSON.stringify({ date: Date.now(), titres: titres }));
-  } catch (erreur) { /* mémoire pleine : tant pis, on le retéléchargera */ }
-  return titres;
+    const reponse = await fetch("donnees/titres-" + type + ".json");
+    if (reponse.ok) return await reponse.json(); // [numéro, titre japonais, titre anglais]
+  } catch (erreur) {
+    // Site ouvert directement depuis l'ordinateur (index.html) : le navigateur
+    // interdit de lire le fichier. On demande alors une liste plus courte à AniList.
+  }
+  const donnees = await appelerAniList(`query {
+    Page(perPage: 50) { media(type: ${type}, sort: POPULARITY_DESC, isAdult: false) { id title { romaji english } } } }`, {});
+  return donnees.Page.media.map(m => [m.id, m.title.romaji || "", m.title.english || ""]);
 }
 
 // Le nombre minimal de modifications (lettre ajoutée, enlevée, remplacée ou deux lettres
@@ -594,6 +619,8 @@ async function lancerRecherche(texte, type) {
       const donnees = await appelerAniList(REQUETE_RECHERCHE, { search: texte, type: type });
       let resultats = donnees.Page.media;
       let corrige = false;
+      // Entre-temps, la personne a continué à taper ? Inutile d'aller plus loin
+      if (monNumero !== numeroRecherche) return;
       // Rien trouvé ? Peut-être une faute de frappe : on tente la recherche tolérante
       if (resultats.length === 0) {
         resultats = await rechercheTolerante(texte, type);
@@ -635,7 +662,7 @@ formulaire.addEventListener("submit", function (evenement) {
 });
 
 // Recherche instantanée : on attend que la personne arrête de taper
-// pendant 450 millisecondes, puis on cherche (inutile d'interroger AniList à chaque lettre).
+// pendant 600 millisecondes, puis on cherche (inutile d'interroger AniList à chaque lettre).
 let minuteurRecherche = null;
 champ.addEventListener("input", function () {
   clearTimeout(minuteurRecherche);
@@ -648,7 +675,7 @@ champ.addEventListener("input", function () {
   if (texte.length < 2) return; // une seule lettre : trop vague
   minuteurRecherche = setTimeout(function () {
     lancerRecherche(texte, typeChoisi());
-  }, 450);
+  }, 600);
 });
 
 // Quand on change Animé ↔ Manga alors qu'un titre est déjà tapé,
